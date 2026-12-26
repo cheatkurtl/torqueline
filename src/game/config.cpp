@@ -1,4 +1,7 @@
 #include "config.h"
+#include <algorithm>
+#include <cstdio>
+#include <string>
 #include <cstdlib>
 #include <cstring>
 #include "core/util.h"

@@ -1,5 +1,6 @@
 #define _WINSOCK_DEPRECATED_NO_WARNINGS
 #include "platform.h"
+#include <string>
 #include <winsock2.h>
 #include <windows.h>
 #include <windowsx.h>

@@ -14,7 +14,7 @@ for a in "$@"; do
 done
 command -v ninja >/dev/null && EXTRA+=(-G Ninja)
 cmake -S . -B build -DCMAKE_BUILD_TYPE=$TYPE "${EXTRA[@]}"
-cmake --build build -j "$(nproc)"
+if [ -f build/build.ninja ]; then cmake --build build -- -k 0; else cmake --build build -j "$(nproc)"; fi
 [ $TEST = 1 ] && ctest --test-dir build --output-on-failure -j "$(nproc)"
 if [ $PACK = 1 ]; then (cd build && cpack -B ../dist); rm -rf dist/_CPack_Packages; ls -lh dist; fi
 echo "Fertig: build/torqueline"

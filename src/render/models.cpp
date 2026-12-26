@@ -1,4 +1,8 @@
 #include "mesh.h"
+#include <algorithm>
+#include <cmath>
+#include <functional>
+#include <vector>
 #include "world/world.h"
 
 namespace tl {

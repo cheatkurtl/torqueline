@@ -1,4 +1,5 @@
 #include "jobs.h"
+#include <functional>
 #include <algorithm>
 #include <condition_variable>
 #include <deque>

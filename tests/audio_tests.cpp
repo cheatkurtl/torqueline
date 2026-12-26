@@ -1,5 +1,9 @@
 // Renders every engine offline and checks pitch, level, spectrum and real-time cost. "audio_tests out/" also writes WAV files.
 #include <cstdio>
+#include <algorithm>
+#include <cmath>
+#include <string>
+#include <vector>
 #include <cstring>
 #include "audio/audio.h"
 #include "core/util.h"

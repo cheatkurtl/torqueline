@@ -1,4 +1,8 @@
 #include <cstdio>
+#include <algorithm>
+#include <cmath>
+#include <string>
+#include <vector>
 #include "core/jobs.h"
 #include "core/util.h"
 #include "world/world.h"

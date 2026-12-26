@@ -1,5 +1,12 @@
 // Everything the player sees on top of the 3D picture.
 #include <cstring>
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
+#include <deque>
+#include <functional>
+#include <string>
+#include <vector>
 #include <ctime>
 #include "app.h"
 #include "core/profiler.h"
@@ -143,8 +150,10 @@ void App::menu(const std::string& title, const std::string& sub, std::vector<Ite
         ui_.rect(x + w + 5, y, 4, h, {1, 1, 1, .08f}, 2);
         ui_.rect(x + w + 5, y + h * top / n, 4, h * rows / n, pal::dim, 2);
     }
-    if (!it[s].hint.empty())
+    if (!it[s].hint.empty()) {
+        ui_.rect(x - 14, y + rows * rh + 22, Ui::width(it[s].hint, 23) + 28, 40, pal::panel, 8);
         ui_.text(x, y + rows * rh + 34, 23, it[s].hint, pal::dim);
+    }
     Item t = it[s];
     if (!t.on)
         return;

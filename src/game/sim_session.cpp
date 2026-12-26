@@ -1,4 +1,9 @@
 #include "sim_session.h"
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
+#include <string>
+#include <vector>
 #include "core/jobs.h"
 #include "core/profiler.h"
 

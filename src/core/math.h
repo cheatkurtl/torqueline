@@ -1,6 +1,8 @@
 // Torqueline math. Right-handed, Y up. Vehicle space: +Z forward, +Y up, +X LEFT.
 // Positive rotations: +X = nose down / wheel rolling forward, +Y = turn left, +Z = lean right.
 #pragma once
+#include <cstddef>
+#include <cstdint>
 #include <algorithm>
 #include <cmath>
 #include <cstdint>

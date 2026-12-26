@@ -1,4 +1,5 @@
 #include "platform.h"
+#include <string>
 #include <X11/Xatom.h>
 #include <X11/XKBlib.h>
 #include <X11/Xlib.h>

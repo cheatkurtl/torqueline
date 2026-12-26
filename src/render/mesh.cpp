@@ -1,4 +1,9 @@
 #include "mesh.h"
+#include <algorithm>
+#include <cmath>
+#include <functional>
+#include <string>
+#include <vector>
 
 namespace tl {
 static int8_t s8(float v) { return (int8_t)std::lround(clampf(v, -1, 1) * 127); }

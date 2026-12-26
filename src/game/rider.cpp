@@ -1,4 +1,6 @@
 #include "rider.h"
+#include <algorithm>
+#include <cmath>
 
 namespace tl {
 using namespace dim;

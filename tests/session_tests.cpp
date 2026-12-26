@@ -1,5 +1,9 @@
 // Whole events ridden by AI on the real physics, plus replay, telemetry and save round trips. "session_tests <event>" runs one event verbosely.
 #include <cstdio>
+#include <algorithm>
+#include <cmath>
+#include <string>
+#include <vector>
 #include <cstring>
 #include "core/jobs.h"
 #include "game/sim_session.h"

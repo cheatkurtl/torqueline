@@ -1,4 +1,5 @@
 #include <cstdio>
+#include <string>
 #include <cstdlib>
 #include <cstring>
 #include "app.h"

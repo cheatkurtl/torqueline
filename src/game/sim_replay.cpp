@@ -1,4 +1,9 @@
 #include "sim_replay.h"
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
+#include <string>
+#include <vector>
 #include <cstring>
 
 namespace tl {
@@ -99,7 +104,7 @@ void Replay::push(const std::vector<RepSample>& row) {
     if (n < maxFrames)
         data.insert(data.end(), row.begin(), row.end());
     else {
-        std::copy(row.begin(), row.end(), data.begin() + (ptrdiff_t)((size_t)head_ * riders.size()));
+        std::copy(row.begin(), row.end(), data.begin() + (std::ptrdiff_t)((size_t)head_ * riders.size()));
         head_ = (head_ + 1) % n;
     }
 }

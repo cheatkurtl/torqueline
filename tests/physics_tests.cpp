@@ -1,5 +1,8 @@
 // Headless vehicle dynamics tests. They check behaviour a rider would notice, against closed-form expectations where possible.
 #include <atomic>
+#include <algorithm>
+#include <cmath>
+#include <string>
 #include <cstdio>
 #include <cstring>
 #include <functional>

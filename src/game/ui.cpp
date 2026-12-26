@@ -1,4 +1,7 @@
 #include "ui.h"
+#include <algorithm>
+#include <cmath>
+#include <string>
 
 namespace tl {
 void Ui::quad(Vec2 a, Vec2 b, Vec2 c, Vec2 d, Col k) {

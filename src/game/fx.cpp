@@ -1,4 +1,6 @@
 #include "fx.h"
+#include <algorithm>
+#include <cmath>
 
 namespace tl {
 const char* const kCamName[CAM_COUNT] = {"Verfolger", "Verfolger weit", "Helm", "Lenker", "Streckenrand", "Orbit"};

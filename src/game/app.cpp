@@ -1,4 +1,9 @@
 #include "app.h"
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
+#include <string>
+#include <vector>
 #include <cstring>
 #include <ctime>
 #include <thread>
@@ -1128,7 +1133,7 @@ int App::run(const CmdLine& c) {
         else
             logf("unknown event %s", cl_.event.c_str());
     }
-    if (!cl_.screen.empty()) {
+    auto openScreen = [&] {
         static const std::pair<const char*, Scr> m[] = {
             {"events", Scr::Events}, {"garage", Scr::Garage},     {"setup", Scr::Setup}, {"settings", Scr::Settings},
             {"gfx", Scr::Gfx},       {"controls", Scr::Controls}, {"map", Scr::Map},     {"replays", Scr::Replays},
@@ -1136,6 +1141,11 @@ int App::run(const CmdLine& c) {
         for (auto& e : m)
             if (cl_.screen == e.first)
                 go(e.second);
+    };
+    bool pending = !cl_.screen.empty();
+    if (pending && cl_.event.empty()) {
+        openScreen();
+        pending = false;
     }
     if (cl_.cam >= 0) {
         cam_.mode = cl_.cam % CAM_COUNT;
@@ -1157,6 +1167,10 @@ int App::run(const CmdLine& c) {
         }
         simT += dt;
         skipDraw_ = !cl_.shot.empty() && simT < cl_.at - .5f;
+        if (pending && simT >= cl_.at - .1f) { // with --event the screen opens once the ride has reached --at
+            openScreen();
+            pending = false;
+        }
         double t0 = nowSec();
         frame(dt);
         if (!cl_.shot.empty() && simT >= cl_.at) {

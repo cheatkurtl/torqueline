@@ -1,4 +1,10 @@
 #include "renderer.h"
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
+#include <functional>
+#include <string>
+#include <vector>
 #include <cstring>
 #include "core/jobs.h"
 #include "core/profiler.h"
@@ -224,10 +230,10 @@ GpuMesh Renderer::upload(const MeshData& m) {
     glBindVertexArray(g.vao);
     glGenBuffers(1, &g.vbo);
     glBindBuffer(GL_ARRAY_BUFFER, g.vbo);
-    glBufferData(GL_ARRAY_BUFFER, (ptrdiff_t)(m.v.size() * sizeof(Vtx)), m.v.data(), GL_STATIC_DRAW);
+    glBufferData(GL_ARRAY_BUFFER, (std::ptrdiff_t)(m.v.size() * sizeof(Vtx)), m.v.data(), GL_STATIC_DRAW);
     glGenBuffers(1, &g.ibo);
     glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, g.ibo);
-    glBufferData(GL_ELEMENT_ARRAY_BUFFER, (ptrdiff_t)(m.i.size() * 4), m.i.data(), GL_STATIC_DRAW);
+    glBufferData(GL_ELEMENT_ARRAY_BUFFER, (std::ptrdiff_t)(m.i.size() * 4), m.i.data(), GL_STATIC_DRAW);
     glVertexAttribPointer(0, 3, GL_FLOAT, 0, sizeof(Vtx), (void*)0);
     glVertexAttribPointer(1, 4, 0x1400, 1, sizeof(Vtx), (void*)12);
     glVertexAttribPointer(2, 4, GL_UNSIGNED_BYTE, 1, sizeof(Vtx), (void*)16);
@@ -256,7 +262,7 @@ size_t Renderer::stream(const void* d, size_t n) {
         glBufferData(GL_ARRAY_BUFFER, INST_BYTES, nullptr, GL_STREAM_DRAW);
         instPos_ = 0;
     }
-    void* p = glMapBufferRange(GL_ARRAY_BUFFER, (ptrdiff_t)instPos_, (ptrdiff_t)n,
+    void* p = glMapBufferRange(GL_ARRAY_BUFFER, (std::ptrdiff_t)instPos_, (std::ptrdiff_t)n,
                                GL_MAP_WRITE_BIT | GL_MAP_INVALIDATE_RANGE_BIT | GL_MAP_UNSYNCHRONIZED_BIT);
     if (p) {
         memcpy(p, d, n);
@@ -411,13 +417,13 @@ bool Renderer::init(int w, int h, const GfxSettings& s) {
         glBindVertexArray(a);
         glGenBuffers(1, &b);
         glBindBuffer(GL_ARRAY_BUFFER, b);
-        glBufferData(GL_ARRAY_BUFFER, (ptrdiff_t)nv, v, GL_STATIC_DRAW);
+        glBufferData(GL_ARRAY_BUFFER, (std::ptrdiff_t)nv, v, GL_STATIC_DRAW);
         glEnableVertexAttribArray(0);
         glVertexAttribPointer(0, comps, GL_FLOAT, 0, comps * 4, nullptr);
         if (!ix.empty()) {
             glGenBuffers(1, &c);
             glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, c);
-            glBufferData(GL_ELEMENT_ARRAY_BUFFER, (ptrdiff_t)(ix.size() * 4), ix.data(), GL_STATIC_DRAW);
+            glBufferData(GL_ELEMENT_ARRAY_BUFFER, (std::ptrdiff_t)(ix.size() * 4), ix.data(), GL_STATIC_DRAW);
         }
         return a;
     };
@@ -917,7 +923,7 @@ bool Renderer::loadWorld(World* w) {
     }
     glGenBuffers(1, &treeVbo_);
     glBindBuffer(GL_ARRAY_BUFFER, treeVbo_);
-    glBufferData(GL_ARRAY_BUFFER, (ptrdiff_t)(trees_.size() * sizeof(TreeGpu)), trees_.data(), GL_STATIC_DRAW);
+    glBufferData(GL_ARRAY_BUFFER, (std::ptrdiff_t)(trees_.size() * sizeof(TreeGpu)), trees_.data(), GL_STATIC_DRAW);
     logf("forest: %zu trees, %.1f MB", trees_.size(), trees_.size() * sizeof(TreeGpu) / 1048576.0);
     float x0 = 1e9f, z0 = 1e9f, x1 = -1e9f, z1 = -1e9f;
     for (int z = 0; z < WN; z += 8)
@@ -1460,7 +1466,7 @@ void Renderer::ui(const Frame& f, int w, int h) {
         bindTex(14, GL_TEXTURE_2D, tMap_);
     glBindVertexArray(uiVao_);
     glBindBuffer(GL_ARRAY_BUFFER, uiVbo_);
-    glBufferData(GL_ARRAY_BUFFER, (ptrdiff_t)(f.ui.size() * sizeof(UiVtx)), f.ui.data(), GL_STREAM_DRAW);
+    glBufferData(GL_ARRAY_BUFFER, (std::ptrdiff_t)(f.ui.size() * sizeof(UiVtx)), f.ui.data(), GL_STREAM_DRAW);
     glEnable(GL_BLEND);
     glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ZERO, GL_ONE);
     glDrawArrays(GL_TRIANGLES, 0, (int)f.ui.size());
@@ -1629,7 +1635,7 @@ void Renderer::render(Frame& f, int ow, int oh) {
         sh("skid");
         glBindVertexArray(skidVao_);
         glBindBuffer(GL_ARRAY_BUFFER, skidVbo_);
-        glBufferData(GL_ARRAY_BUFFER, (ptrdiff_t)(f.skid.size() * sizeof(SkidVtx)), f.skid.data(), GL_STREAM_DRAW);
+        glBufferData(GL_ARRAY_BUFFER, (std::ptrdiff_t)(f.skid.size() * sizeof(SkidVtx)), f.skid.data(), GL_STREAM_DRAW);
         glEnable(GL_POLYGON_OFFSET_FILL);
         glPolygonOffset(-2, -6);
         glDrawArrays(GL_TRIANGLES, 0, (int)f.skid.size());

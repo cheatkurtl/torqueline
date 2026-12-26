@@ -1,4 +1,8 @@
 #include "world.h"
+#include <algorithm>
+#include <cmath>
+#include <string>
+#include <vector>
 #include <cstring>
 #include <queue>
 #include "core/jobs.h"

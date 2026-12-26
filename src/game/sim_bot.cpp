@@ -1,4 +1,7 @@
 #include "sim_bot.h"
+#include <algorithm>
+#include <cmath>
+#include <vector>
 
 namespace tl {
 float tyreGrip(Tyre t, int s, float wet) {
