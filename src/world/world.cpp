@@ -772,7 +772,7 @@ static bool treeAt(const World& w, int ix, int iz, TreeInst& t) {
     float f = w.forest(x, z);
     if (r > f * .85f + .012f)
         return false;
-    if (w.roadEdge(x, z) > -3.2f)
+    if (w.roadEdge(x, z) > -3.2f || w.inTown(x, z))
         return false;
     Vec3 n;
     float y = w.height(x, z, &n);
@@ -1041,6 +1041,11 @@ void World::generate(uint32_t sd, std::atomic<int>* prog) {
                             {cTrial, 80, 80, 90, .8f},          {{-150, 420}, 130, 110, 120, .25f},
                             {{2500, 560}, 120, 120, 120, .25f}, {{-2500, -1250}, 130, 110, 120, .25f},
                             {{-2250, 1700}, 110, 110, 110, .3f}};
+    const Vec2 cCity{-330, -2760}; // Sundhafen: 11 x 8 streets on the lake shore
+    constexpr int CX = 11, CZ = 8;
+    constexpr float BLK = 92;
+    const float cityX = (CX - 1) * BLK / 2, cityZ = (CZ - 1) * BLK / 2;
+    sites.push_back({cCity, cityX + 30, cityZ + 30, 170, 0});
     for (auto& s : sites) {
         int x0 = std::max(0, (int)((s.c.x - s.rx - s.blend + WHALF) / 2)),
             x1 = std::min(WN - 1, (int)((s.c.x + s.rx + s.blend + WHALF) / 2)),
@@ -1117,6 +1122,29 @@ void World::generate(uint32_t sd, std::atomic<int>* prog) {
     auto R = [&](const char* n, std::vector<Vec2> nodes, uint8_t t) {
         return bake(route(n, nodes, t), t == ROAD_HIGHWAY ? 24.f : t == ROAD_GRAVEL ? 14.f : 5.f);
     };
+    // Sundhafen's street grid; every street is one straight road
+    auto street = [&](const std::string& n, Vec2 a, Vec2 b) {
+        Path p;
+        p.name = n;
+        p.type = ROAD_HIGHWAY;
+        const float L = length(b - a);
+        for (float s = 0; s <= L; s += 2) {
+            PathPt q;
+            Vec2 c = a + (b - a) * (s / L);
+            q.p = {c.x, 0, c.y};
+            p.pts.push_back(q);
+        }
+        finishPath(p, 30, .02f);
+        bake(p, 12);
+    };
+    const char* ax[CX] = {"Kaistraße", "Speicherweg", "Reedergasse", "Lotsenstraße", "Markt West", "Sundallee",
+                          "Markt Ost", "Gießerweg", "Turmstraße", "Lindenzeile", "Ostwall"};
+    const char* az[CZ] = {"Südwall", "Werftstraße", "Möwenweg", "Rathausstraße", "Brückenstraße", "Seilergasse", "Glasweg", "Nordwall"};
+    for (int i = 0; i < CX; i++)
+        street(ax[i], {cCity.x - cityX + i * BLK, cCity.y - cityZ}, {cCity.x - cityX + i * BLK, cCity.y + cityZ});
+    for (int i = 0; i < CZ; i++)
+        street(az[i], {cCity.x - cityX, cCity.y - cityZ + i * BLK}, {cCity.x + cityX, cCity.y - cityZ + i * BLK});
+    const Vec2 gateN{cCity.x + cityX, cCity.y + cityZ}, gateE{cCity.x + cityX, cCity.y - cityZ + 3 * BLK}, gateW{cCity.x - cityX, cCity.y + cityZ};
     Vec2 hub{60, -60}, vA{-150, 420}, vB{2500, 560}, vC{-2500, -1250}, vD{-2250, 1700};
     R("B 17 Süd", {hub, {560, -520}, {900, -960}, {1650, -2160}, {2700, -1500}, {2900, -400}, vB}, ROAD_HIGHWAY);
     P(38);
@@ -1152,6 +1180,9 @@ void World::generate(uint32_t sd, std::atomic<int>* prog) {
         pEn = bake(e, 5);
     }
     R("Gratpfad", {{-300, 1500}, {-900, 2050}, {-1500, 2350}, {-1700, 2700}}, ROAD_TRAIL);
+    R("Hafenallee", {{560, -520}, gateN}, ROAD_HIGHWAY);
+    R("Sundring", {gateE, {1000, -2650}, {1650, -2160}}, ROAD_HIGHWAY);
+    R("Seestraße", {gateW, {-1000, -1700}, {-1500, -980}}, ROAD_HIGHWAY);
     R("Moorpfad", {{0, -1800}, {500, -2600}, {1300, -3000}, {2200, -2700}, {2700, -1500}}, ROAD_TRAIL);
     R("Zufahrt MX", {{-1500, -980}, {-1160, -660}}, ROAD_GRAVEL);
     R("Zufahrt Ring", {{900, -960}, {1020, -1740}}, ROAD_HIGHWAY);
@@ -1180,6 +1211,13 @@ void World::generate(uint32_t sd, std::atomic<int>* prog) {
                     float dx = std::max(0.f, std::fabs(wx - s.c.x) - s.rx), dz = std::max(0.f, std::fabs(wz - s.c.y) - s.rz);
                     fo *= smooth(4, 60, std::sqrt(dx * dx + dz * dz));
                 }
+                { // bare ground in town: no meadow between the houses
+                    float dx = std::max(0.f, std::fabs(wx - cCity.x) - cityX - 8), dz = std::max(0.f, std::fabs(wz - cCity.y) - cityZ - 8),
+                          town = 1 - smooth(0, 22, std::sqrt(dx * dx + dz * dz));
+                    rock = std::max(rock, town);
+                    dirt *= 1 - town;
+                    sand *= 1 - town;
+                }
                 uint8_t* o = &splat[((size_t)z * 2048 + x) * 4];
                 o[0] = (uint8_t)(sat(rock) * 255);
                 o[1] = (uint8_t)(sat(dirt) * 255);
@@ -1206,7 +1244,7 @@ void World::generate(uint32_t sd, std::atomic<int>* prog) {
                 for (int sd2 = -1; sd2 <= 1; sd2 += 2) {
                     Vec2 l{q.dir.y * sd2, -q.dir.x * sd2};
                     float ox = q.p.x + l.x * 5.3f, oz = q.p.z + l.y * 5.3f;
-                    if (roadEdge(ox, oz) > -.8f)
+                    if (roadEdge(ox, oz) > -.8f || inTown(ox, oz))
                         continue;
                     float drop = height(q.p.x, q.p.z) - height(q.p.x + l.x * 13, q.p.z + l.y * 13);
                     bool curveOut = q.curv * sd2 < -.008f;
@@ -1234,6 +1272,40 @@ void World::generate(uint32_t sd, std::atomic<int>* prog) {
             put.push_back({x, 0, z});
         }
     };
+    { // Sundhafen: pavements, buildings rising towards the centre, street lights, cranes and containers at the quay
+        const float half = BLK / 2 - roadHalfWidth(ROAD_HIGHWAY) - .05f;
+        for (int bz = 0; bz < CZ - 1; bz++)
+            for (int bx = 0; bx < CX - 1; bx++) {
+                const float x = cCity.x - cityX + (bx + .5f) * BLK, z = cCity.y - cityZ + (bz + .5f) * BLK;
+                const bool quay = bx == 0, square = (bx == 4 || bx == 5) && bz == 3;
+                place(OBS_SLAB, x, z, 0, {half, .06f, half}, square, true, false);
+                for (int k = 0; k < 8; k++) {
+                    const float t = (k % 2 ? .5f : -.5f) * half;
+                    const Vec2 e = k < 2 ? Vec2{t, half - .7f} : k < 4 ? Vec2{t, -half + .7f} : k < 6 ? Vec2{half - .7f, t} : Vec2{-half + .7f, t};
+                    place(OBS_LAMP, x + e.x, z + e.y, k < 2 ? 0 : k < 4 ? PI : k < 6 ? PI / 2 : -PI / 2, {.12f, 3.6f, .12f}, 0, false, true);
+                }
+                if (square)
+                    continue; // Marktplatz: room to ride
+                if (quay) {
+                    for (int k = 0; k < 9; k++)
+                        for (int h = 0; h < 1; h++)
+                            if (r.f() < .75f)
+                                place(OBS_CONTAINER, x - 24 + (k % 3) * 9.f, z - 26 + (k / 3) * 24.f, 0, {1.22f, 1.3f, 6.1f}, (int)(r.f() * 3), false, true);
+                    if (bz % 2 == 0)
+                        place(OBS_CRANE, x + 18, z, 0, {4, 13, 4}, 0, false, true);
+                    continue;
+                }
+                const float d = std::hypot((bx - 4.5f) / 5, (bz - 3.f) / 3.5f), tall = sat(1.15f - d);
+                const int n = tall > .55f ? 1 : 2;
+                for (int j = 0; j < n; j++)
+                    for (int i = 0; i < n; i++) {
+                        const float w = (half - 5) / n - (n > 1 ? 1.5f : 0), px = x + (i - (n - 1) * .5f) * (half - 3), pz = z + (j - (n - 1) * .5f) * (half - 3);
+                        const float hx = w * r.range(.62f, .95f), hz = w * r.range(.62f, .95f);
+                        const int floors = (int)(n == 1 ? 10 + 30 * tall * r.range(.55f, 1.f) : 3 + 9 * tall + r.f() * 4);
+                        place(OBS_TOWER, px, pz, 0, {hx, floors * 1.65f, hz}, floors < 9 ? (int)(r.f() * 6) : floors < 19 ? 6 + (int)(r.f() * 6) : 12 + (int)(r.f() * 4), false, true);
+                    }
+            }
+    }
     village(vA, 24);
     village(vB, 20);
     village(vC, 20);
@@ -1433,6 +1505,8 @@ void World::generate(uint32_t sd, std::atomic<int>* prog) {
     }
     spawn = {cStunt.x, height(cStunt.x, cStunt.y - 4), cStunt.y - 4};
     spawnHeading = PI / 2;
+    citySpawn = {cCity.x - 2.2f * BLK, 0, cCity.y - cityZ + 3 * BLK - 2};
+    citySpawn.y = height(citySpawn.x, citySpawn.z);
     genSeconds = nowSec() - t0;
     P(100);
 }

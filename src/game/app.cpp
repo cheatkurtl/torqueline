@@ -1206,6 +1206,8 @@ int App::run(const CmdLine& c) {
         int e = w_.findEvent(cl_.event);
         if (cl_.event == "free")
             freeRide(w_.spawn, w_.spawnHeading);
+        else if (cl_.event == "city")
+            freeRide(w_.citySpawn, PI / 2);
         else if (e >= 0)
             startEvent(e);
         else

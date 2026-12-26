@@ -49,7 +49,12 @@ enum ObsKind : uint8_t {
     OBS_CONTAINER,
     OBS_STAND,
     OBS_BANNER,
-    OBS_CONE
+    OBS_CONE,
+    OBS_TOWER, // city building, variant = facade
+    OBS_SLAB,  // raised pavement of a city block
+    OBS_LAMP,  // street light
+    OBS_CRANE, // harbour crane
+    OBS_KINDS
 };
 
 struct Obstacle {
@@ -101,6 +106,8 @@ class World : public IGround {
     void trees(int cx, int cz, std::vector<TreeInst>& out) const; // 64 m cells
     float forest(float x, float z) const;
 
+    static bool inTown(float x, float z) { return std::fabs(x + 330) < 466 && std::fabs(z + 2760) < 328; } // Sundhafen
+
     float maxHeightCell(int lvl, int x, int z) const {
         int n = WN >> (lvl + 5);
         x = std::clamp(x, 0, n - 1);
@@ -133,6 +140,7 @@ class World : public IGround {
     int mapN = 1024;
     Vec3 spawn;
     float spawnHeading = 0;
+    Vec3 citySpawn; // market square of Sundhafen, heading east
     double genSeconds = 0;
     uint32_t seed = 7;
 

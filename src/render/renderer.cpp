@@ -504,8 +504,8 @@ bool Renderer::init(int w, int h, const GfxSettings& s) {
     tLeaf_ = tex2(512, 512, GL_RGBA8, GL_RGBA, GL_UNSIGNED_BYTE, lf.data(), GL_LINEAR, GL_CLAMP_TO_EDGE, true);
     for (int k = 0; k < TREE_KINDS; k++)
         treeMesh_[k] = upload(buildTree(k, tinfo_[k]));
-    for (int k = 0; k <= OBS_CONE; k++)
-        for (int v = 0; v < (k == OBS_HOUSE || k == OBS_STAND ? 6 : k == OBS_CONTAINER ? 3 : 2); v++)
+    for (int k = 0; k < OBS_KINDS; k++)
+        for (int v = 0; v < (k == OBS_HOUSE || k == OBS_STAND ? 6 : k == OBS_TOWER ? 16 : k == OBS_CONTAINER ? 3 : 2); v++)
             prop_[k * 16 + v] = upload(buildProp(k, v));
     applySettings(s);
     outW_ = w;
@@ -949,15 +949,17 @@ bool Renderer::loadWorld(World* w) {
     propItems_.clear();
     for (auto& o : w->obs) {
         DrawItem d;
-        d.mesh = &prop_[o.kind * 16 + (o.kind == OBS_HOUSE || o.kind == OBS_STAND ? o.variant % 6
+        d.mesh = &prop_[o.kind * 16 + (o.kind == OBS_TOWER ? o.variant & 15
+                                       : o.kind == OBS_HOUSE || o.kind == OBS_STAND ? o.variant % 6
                                        : o.kind == OBS_CONTAINER                  ? o.variant % 3
                                                                                   : o.variant & 1)];
         Mat3 r = toMat3(axisAngle({0, 1, 0}, o.yaw));
         Vec3 s = o.half;
         Vec3 up = {0, 1, 0};
-        if (o.kind == OBS_RAIL || o.kind == OBS_POST || o.kind == OBS_BALE || o.kind == OBS_TYREWALL || o.kind == OBS_CONE) {
+        if (o.kind == OBS_RAIL || o.kind == OBS_POST || o.kind == OBS_BALE || o.kind == OBS_TYREWALL || o.kind == OBS_CONE ||
+            o.kind == OBS_LAMP || o.kind == OBS_CRANE) {
             s = {1, 1, 1};
-            if (o.kind != OBS_CONE && o.kind != OBS_POST) {
+            if (o.kind != OBS_CONE && o.kind != OBS_POST && o.kind != OBS_LAMP && o.kind != OBS_CRANE) {
                 Vec3 f = r.z;
                 float a = w->height(o.p.x + f.x * 1.5f, o.p.z + f.z * 1.5f),
                       b = w->height(o.p.x - f.x * 1.5f, o.p.z - f.z * 1.5f);
@@ -1082,6 +1084,7 @@ void Renderer::env(const Environment& e) {
     u_.wind = {std::cos(wa), std::sin(wa), e.wind, 385};
     float lum = std::max(.012f, (z.y + h.y) * .5f + in * .18f);
     u_.misc = {night, cl, clampf(1.42f / std::pow(lum, .62f), .9f, 15.f), e.rain};
+    u_.city = {w_ ? w_->citySpawn.y : 0, 0, 0, 0};
 }
 
 void Renderer::drawItems(const std::vector<DrawItem>& v, Shader&,

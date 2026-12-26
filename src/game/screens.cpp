@@ -196,6 +196,7 @@ void App::draw(float dt) {
         };
         add("Freie Fahrt", "8 × 8 km offene Welt: Straßen, Pässe, Trails, Stuntpark",
             [this] { freeRide(w_.spawn, w_.spawnHeading); });
+        add("Sundhafen", "Direkt in die Stadt: Hochhäuser, Hafen, Marktplatz", [this] { freeRide(w_.citySpawn, PI / 2); });
         add("Events", "Rennen, Zeitfahren, Trial und Stunt-Show", [this] { go(Scr::Events); });
         add("Garage", "Motorrad wählen und Fahrwerk abstimmen", [this] { go(Scr::Garage); });
         add("Wetter und Tageszeit", "", [this] { go(Scr::Weather); });
@@ -834,6 +835,7 @@ void App::garage() {
     ui_.text(x + 24, y + 16, 20, "Leistung und Drehmoment", pal::dim);
     footer(b.brand + " " + b.model + "  " + std::to_string(b.year) + "  " + fmt("%.0f ccm", b.displacement) +
            (b.estimated.empty()                             ? ""
+            : b.estimated == "all"                          ? "   Alle Daten geschätzt"
             : b.estimated.find("kg") != std::string::npos ? "   Leistung und Gewicht geschätzt"
                                                           : "   Leistung geschätzt"));
 }

@@ -1231,6 +1231,59 @@ MeshData buildProp(int kind, int v) {
         m.box({.45f, 2.2f, -.4f}, {.09f, .30f, .06f}, Mat{{.62f, .36f, .28f}, .9f});
         break;
     }
+    case OBS_TOWER: { // unit box, stretched by the renderer: variants 0-5 six floors, 6-11 fourteen, 12-15 thirty
+        static const Vec3 wall[] = {{.46f, .50f, .54f}, {.72f, .68f, .60f}, {.52f, .30f, .24f}, {.80f, .80f, .78f}, {.24f, .27f, .31f}, {.62f, .56f, .46f}};
+        Mat w{wall[v % 6], .85f};
+        Mat gl = GLASS;
+        gl.c = v % 6 == 0 || v % 6 == 4 ? Vec3{.16f, .24f, .30f} : Vec3{.13f, .17f, .21f};
+        gl.rough = .12f;
+        Mat lit = gl;
+        lit.c = v & 1 ? Vec3{.60f, .46f, .28f} : Vec3{.42f, .45f, .48f};
+        lit.emis = .07f;
+        lit.slot = 4;
+        const bool ribbon = v % 3 == 0 || v % 6 == 4;
+        const int F = v < 6 ? 6 : v < 12 ? 14 : 30, C = ribbon ? 6 : v < 6 ? 8 : 9;
+        m.box({0, 1, 0}, {.985f, 1, .985f}, w);
+        for (int f = 0; f < F; f++) {
+            const float y = (f + .52f) * 2 / F, hy = (ribbon ? .72f : .56f) / F;
+            for (int k = 0; k < C; k++) {
+                const float t = (k + .5f) * 2 / C - 1, ht = (ribbon ? .94f : .60f) / C * .97f;
+                for (int s = 0; s < 4; s++) {
+                    const bool on = ((f * 7 + k * 13 + s * 5 + v * 3 + f * k) % 11) < 4;
+                    const float o = s & 1 ? -.989f : .989f;
+                    m.box(s < 2 ? Vec3{o, y, t} : Vec3{t, y, o}, s < 2 ? Vec3{.004f, hy, ht} : Vec3{ht, hy, .004f}, on ? lit : gl);
+                }
+            }
+        }
+        m.box({0, 2.0f, 0}, {1.0f, .012f, 1.0f}, conc);
+        m.box({.3f, 2.03f, -.2f}, {.26f, .035f, .30f}, DARKMET);
+        break;
+    }
+    case OBS_SLAB:
+        m.box({0, 1, 0}, {1, 1, 1}, v ? Mat{{.60f, .52f, .44f}, .9f} : Mat{{.44f, .44f, .43f}, .92f});
+        break;
+    case OBS_LAMP: { // metres
+        m.cyl({0, 0, 0}, {0, 6.6f, 0}, .075f, .05f, DARKMET, 8);
+        m.cyl({0, 6.6f, 0}, {0, 7.1f, 1.7f}, .045f, .035f, DARKMET, 6);
+        m.box({0, 7.08f, 1.9f}, {.13f, .05f, .34f}, DARKMET);
+        Mat l{{1.f, .82f, .55f}, .4f, 0, .5f, 4};
+        m.box({0, 7.02f, 1.9f}, {.10f, .02f, .28f}, l);
+        break;
+    }
+    case OBS_CRANE: { // metres
+        Mat p{{.86f, .52f, .08f}, .55f, .2f};
+        for (int x = -1; x <= 1; x += 2)
+            for (int z = -1; z <= 1; z += 2)
+                m.box({x * 3.6f, 9, z * 3.6f}, {.35f, 9, .35f}, p);
+        m.box({0, 18, 0}, {4.2f, .5f, 4.2f}, p);
+        m.box({0, 20, 0}, {1.6f, 1.6f, 1.6f}, white);
+        m.box({-9, 24, 0}, {17, .5f, .7f}, p);
+        m.box({6, 22.5f, 0}, {1.4f, 1.2f, 1.1f}, DARKMET);
+        m.box({0, 23, 0}, {.4f, 3.4f, .4f}, p);
+        m.cyl({-20, 24, 0}, {-20, 10, 0}, .05f, .05f, DARKMET, 6);
+        m.box({-20, 9.5f, 0}, {.6f, .5f, .6f}, DARKMET);
+        break;
+    }
     case OBS_STAND: {
         for (int i = 0; i < 9; i++) {
             float t = i / 9.f;

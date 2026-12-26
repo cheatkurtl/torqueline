@@ -63,6 +63,34 @@ int main(int argc, char** argv) {
                     }
                 }
     }
+    { // every catalogue line, oldest and newest: the buttons lift the front and the rear wheel, and nobody falls
+        auto cat = loadCatalog(TL_SOURCE_DATA, base);
+        int k = 0;
+        for (size_t i = 0; i < cat.size(); i++) {
+            const BikeSpec& b = cat[i];
+            const bool edge = i == 0 || cat[i - 1].family != b.family || i + 1 == cat.size() || cat[i + 1].family != b.family;
+            if (!edge || k++ % parts != part)
+                continue;
+            float up[2] = {0, 0};
+            for (int m = 0; m < 2; m++) {
+                Session s;
+                start(s, b, 1);
+                s.player().bike.reset(at, hd, m ? 16.f : b.category == Category::Trial ? 4.f : 9.f);
+                for (int t = 0; t < 250; t++) {
+                    Controls c;
+                    c.trickY = m ? 1.f : -1.f;
+                    s.step(c, .01);
+                    const BikeState& q = s.player().bike.s;
+                    if (!q.wheel[m].grounded && q.wheel[1 - m].grounded)
+                        up[m] += .01f;
+                }
+                CHECK(s.player().bike.s.crash == Crash::None, "%s %s crash %d", b.id.c_str(), m ? "stoppie" : "wheelie",
+                      (int)s.player().bike.s.crash);
+            }
+            CHECK(up[0] > .8f, "%s wheelie button %.2f s", b.id.c_str(), up[0]);
+            CHECK(up[1] > .25f, "%s stoppie button %.2f s", b.id.c_str(), up[1]);
+        }
+    }
     for (auto& b : bikes) {
         if (index++ % parts != part || b.category == Category::Trial)
             continue;

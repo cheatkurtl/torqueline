@@ -37,3 +37,7 @@ Das Hauptspiel enthält nur erfundene Marken. Wer Pakete mit echten Marken weite
 | `firing` | Zündzeitpunkte im Arbeitsspiel | Grad Kurbelwelle |
 | `exhaust_len, volume, brightness` | Auspuffklang | m |
 | `[livery] primary, secondary, accent` | Farben | RRGGBB |
+
+## Katalog
+
+`data/catalog/*.csv` enthält Modelljahre als Tabelle: eine Zeile je Maschine, Spalten siehe erste Zeile. Alles, was nicht in der Tabelle steht, kommt vom ähnlichsten Motorrad aus `data/bikes` und wird nach Hubraum, Leistung und Gewicht umgerechnet. Die Spalte `estimated` nennt geschätzte Werte (`all` = alle). Erzeugt werden die Dateien mit `scripts/make_catalog.py` und `scripts/make_brands.py`.

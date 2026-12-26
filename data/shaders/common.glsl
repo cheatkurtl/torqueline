@@ -9,6 +9,7 @@ layout(std140) uniform Frame {
     vec4 uHead, uHeadDir; // head light position + power, direction + inner cone
     vec4 uWind;           // xz direction, strength, snow line
     vec4 uMisc;           // night, cloud cover, exposure, rain
+    vec4 uCity;           // x: ground height of the town
 };
 
 const float PI = 3.14159265;

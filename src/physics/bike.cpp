@@ -205,10 +205,21 @@ static bool fromCatalog(const std::string& line, const std::vector<BikeSpec>& ba
     if (!(year > 1900 && year < 2100 && cc > 40 && cc < 3000 && ps > 1 && ps < 400 && kg > 40 && kg < 500 && seat > .5f &&
           seat < 1.2f && wb > .9f && wb < 2 && ng >= 1 && ng <= 7))
         return false;
+    const int cyl = f.size() > 13 ? (int)num(13) : 0;
     const BikeSpec* t = nullptr;
-    for (auto& k : base)
-        if (k.strokes == strokes && f[11] == categoryName(k.category) && (!t || std::fabs(k.displacement - cc) < std::fabs(t->displacement - cc)))
-            t = &k;
+    float best = 1e9f;
+    auto search = [&](bool anyStroke) { // same class first; the engine layout decides over sheer size
+        for (auto& k : base) {
+            const float d = std::fabs(std::log(k.displacement / cc)) + (cyl && k.cylinders != cyl ? .8f : 0);
+            if (f[11] == categoryName(k.category) && (anyStroke || k.strokes == strokes) && d < best) {
+                best = d;
+                t = &k;
+            }
+        }
+    };
+    search(false);
+    if (!t)
+        search(true);
     if (!t)
         return false;
     b = *t;
@@ -221,6 +232,9 @@ static bool fromCatalog(const std::string& line, const std::vector<BikeSpec>& ba
     for (char c : f[0] + "_" + f[1] + "_" + f[3])
         b.id += isalnum((unsigned char)c) ? (char)tolower((unsigned char)c) : '_';
     b.displacement = cc;
+    b.strokes = strokes;
+    if (cyl >= 1 && cyl <= 4)
+        b.cylinders = cyl;
     // engine: small ones rev higher, then the torque curve is scaled to the stated power
     const float rev = std::pow(t->displacement / cc, strokes == 2 ? .28f : .36f) * (strokes == 4 && year < 2008 ? .93f : 1.f);
     for (auto& r : b.curveRpm)
@@ -238,9 +252,11 @@ static bool fromCatalog(const std::string& line, const std::vector<BikeSpec>& ba
         const float u = ng > 1 ? i / (ng - 1.f) : 0;
         g.push_back(1 / lerpf(1 / a, 1 / z, std::pow(u, .92f)));
     }
-    b.gears = g;
-    const float top = (92 + 8.2f * std::sqrt(ps)) / 3.6f;
-    b.finalDrive *= b.topGearSpeed() / top;
+    if (ng != (int)t->gears.size()) // same count: keep the hand-tuned ratios
+        b.gears = g;
+    const float top = t->category == Category::Enduro ? (92 + 8.2f * std::sqrt(ps)) / 3.6f
+                                                      : t->topGearSpeed() * std::pow(ps / 1.35962f / t->peakPower(), .33f);
+    b.finalDrive *= b.topGearSpeed() / std::min(top, 97.f);
     // chassis
     const float m = (kg + 7 + b.riderMass) / (t->mass + b.riderMass); // data sheets state the dry weight; fuel and fluids add about 7 kg
     b.mass = kg + 7;
@@ -392,6 +408,7 @@ void Bike::reset(Vec3 p, float hd, float v) {
     tcCut_ = 1;
     absRel_[0] = absRel_[1] = 1;
     autoShiftHold_ = 0;
+    gripTime_ = limT_ = 0;
 }
 
 float Bike::gearRatio(int g) const {

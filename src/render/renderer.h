@@ -156,7 +156,7 @@ class Renderer {
 
     struct UBO {
         Mat4 vp, view, inv, prev, sh[3];
-        Vec4 cam, sun, sunCol, zen, hor, gnd, fog, split, res, head, headDir, wind, misc;
+        Vec4 cam, sun, sunCol, zen, hor, gnd, fog, split, res, head, headDir, wind, misc, city;
     } u_;
 
     Vec4 planes_[6];

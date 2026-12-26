@@ -25,6 +25,28 @@ float ggx(float nh, float a) {
     return a2 / (PI * d * d);
 }
 
+// Street lights of Sundhafen. They stand on a fixed grid (see world.cpp), so the position is folded into one quarter of a block
+// and four lamps cover every point of the town.
+vec3 streetLight(vec3 wp, vec3 N, vec3 V, vec3 dif, vec3 F0, float a, float base) {
+    vec2 q = wp.xz - vec2(-330.0, -2760.0);
+    if (uMisc.x < .02 || abs(q.x) > 462.0 || abs(q.y) > 324.0)
+        return vec3(0);
+    vec2 e = q + vec2(460.0, 322.0), s, l = mod(e, 92.0) - 46.0;
+    s = vec2(l.x < 0.0 ? -1.0 : 1.0, l.y < 0.0 ? -1.0 : 1.0);
+    vec3 p = vec3(abs(l.x), wp.y - base, abs(l.y)), n = vec3(N.x * s.x, N.y, N.z * s.y), v = vec3(V.x * s.x, V.y, V.z * s.y);
+    vec3 c = vec3(0);
+    for (int i = 0; i < 4; i++) {
+        float o = i < 2 ? 42.95 : 49.05;
+        vec3 d = ((i & 1) == 0 ? vec3(20.875, 6.95, o) : vec3(o, 6.95, 20.875)) - p;
+        float r = length(d);
+        d /= r;
+        float cone = smoothstep(.15, .75, d.y), nd = max(dot(n, d), 0.0);
+        vec3 h = normalize(d + v + vec3(1e-4));
+        c += cone * nd / (1.0 + r * r * .05) * (dif / PI + F0 * min(ggx(max(dot(n, h), 0.0), a), 10.0) * .25);
+    }
+    return c * vec3(1.0, .74, .42) * 3.2 * uMisc.x;
+}
+
 vec3 shade(vec3 alb, vec3 N, vec3 wp, float rough, float metal, float ao, float viewZ, float trans) {
     vec3 V = normalize(uCam.xyz - wp), L = uSun.xyz;
     float nv = max(dot(N, V), .04), ndl = dot(N, L), sh = shadowAt(wp, N, viewZ);
@@ -45,6 +67,7 @@ vec3 shade(vec3 alb, vec3 N, vec3 wp, float rough, float metal, float ao, float 
         c += env * Fe * ao * sat(1.0 + R.y * 1.2);
     } else
         c += amb * .045 * ao;
+    c += streetLight(wp, N, V, dif, F0, a, uCity.x);
     if (uHead.w > 0.0) {
         vec3 l = uHead.xyz - wp;
         float d = max(length(l), .01);
