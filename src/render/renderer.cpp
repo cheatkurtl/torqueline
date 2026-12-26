@@ -11,6 +11,16 @@
 #include "core/util.h"
 
 namespace tl {
+// Mesa's llvmpipe never returns from some anisotropic lookups (seen with 23.2), so software renderers go without.
+static void anisotropy(uint target, float n) {
+    static const bool software = [] {
+        const char* r = (const char*)glGetString(GL_RENDERER);
+        return r && (strstr(r, "llvmpipe") || strstr(r, "softpipe"));
+    }();
+    if (!software)
+        glTexParameterf(target, GL_TEXTURE_MAX_ANISOTROPY, n);
+}
+
 constexpr int MATN = 1024, MATL = 7, MATMIPS = 11, CELLSEG = 32;
 constexpr size_t INST_BYTES = 12u << 20;
 
@@ -165,7 +175,7 @@ static uint tex2(int w, int h, uint inf, uint fmt, uint type, const void* d, uin
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, (int)wrap);
     if (mip) {
         glGenerateMipmap(GL_TEXTURE_2D);
-        glTexParameterf(GL_TEXTURE_2D, GL_TEXTURE_MAX_ANISOTROPY, 4);
+        anisotropy(GL_TEXTURE_2D, 4);
         while (glGetError()) {
         }
     } else
@@ -607,7 +617,7 @@ void Renderer::genMaterials() {
         }
         glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
         glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-        glTexParameterf(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_MAX_ANISOTROPY, 8);
+        anisotropy(GL_TEXTURE_2D_ARRAY, 8);
         while (glGetError()) {
         }
         glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_BASE_LEVEL, 5);
@@ -887,7 +897,7 @@ bool Renderer::loadWorld(World* w) {
     }
     glGenerateMipmap(GL_TEXTURE_2D_ARRAY);
     glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
-    glTexParameterf(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_MAX_ANISOTROPY, 4);
+    anisotropy(GL_TEXTURE_2D_ARRAY, 4);
     while (glGetError()) {
     }
     // forest: every tree of the map in one static buffer, 256 m chunks
