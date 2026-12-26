@@ -619,12 +619,19 @@ UpdateResult runUpdate(const UpdateJob& J, const UpdateHooks& h, std::string& er
         logf("update: %s is on the skip list", r.version.c_str());
         return UpdateResult::UpToDate;
     }
-    if (inUse(J.dir + "/" + J.game))
-        return UpdateResult::GameRunning;
+    for (int i = 0; inUse(J.dir + "/" + J.game); i++) { // a virus scanner may hold the file for a moment, a running game stays
+        if (i == 30) {
+            logf("update: %s is in use", J.game.c_str());
+            return UpdateResult::GameRunning;
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    }
     makeDirs(J.dir + "/.update");
     if (!putFile(J.dir + "/.update.test", "", false) || !wipe(J.dir + "/.update.test") || !putFile(u + "test", "", false) ||
-        !wipe(u + "test"))
+        !wipe(u + "test")) {
+        logf("update: %s is not writable", J.dir.c_str());
         return UpdateResult::NotWritable;
+    }
     h.status("Lade Version " + r.version + " ...");
     std::string pkg;
     if (!h.get(J.url + "/download/v" + r.version + "/" + r.file, pkg, (size_t)512 << 20, true))

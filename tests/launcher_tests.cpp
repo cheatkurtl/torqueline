@@ -1,7 +1,12 @@
 // Updater: hashes, archives, versions, and the file swap with a power cut after every single step.
 #include <cstdio>
+#include <chrono>
 #include <filesystem>
 #include <map>
+#include <thread>
+#ifdef _WIN32
+#include <share.h>
+#endif
 #include "core/util.h"
 #include "launcher/update.h"
 using namespace tl;
@@ -216,6 +221,21 @@ int main() {
     CHECK(runUpdate(J, H, err) == UpdateResult::Failed && tree(d) == before, "new version does not start");
     gets = 0;
     CHECK(runUpdate(J, H, err) == UpdateResult::UpToDate && gets == 1, "bad release is not downloaded again");
+#ifdef _WIN32
+    works = "2.0.0";
+    for (int ms : {700, 5000}) { // a virus scanner lets go again, a running game does not
+        put(d, before);
+        FILE* f = _wfsopen((d / "torqueline.exe").c_str(), L"rb", _SH_DENYWR);
+        std::thread t([&] {
+            std::this_thread::sleep_for(std::chrono::milliseconds(ms));
+            fclose(f);
+        });
+        UpdateResult q = runUpdate(J, H, err);
+        CHECK(q == (ms < 1000 ? UpdateResult::Updated : UpdateResult::GameRunning), "%d ms: result %d", ms, (int)q);
+        CHECK(tree(d) == (ms < 1000 ? after : before), "%d ms", ms);
+        t.join();
+    }
+#endif
     fs::remove_all(d);
     printf("%d checks, %d failed\n", gRun, gFail);
     return gFail != 0;

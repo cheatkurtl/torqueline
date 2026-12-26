@@ -1,4 +1,6 @@
-Neu: ein Launcher, der das Spiel aktuell hält.
+**1.1.1:** Der Launcher hielt das Spiel manchmal für laufend, wenn ein Virenscanner die Datei gerade prüfte, und verschob das Update auf den nächsten Start. Jetzt wartet er kurz.
+
+Neu seit 1.1: ein Launcher, der das Spiel aktuell hält.
 
 - `torqueline-launcher` sucht beim Start nach einer neuen Version, prüft und installiert sie und startet dann das Spiel
 - Ohne Internet oder bei einem Fehler startet die vorhandene Version, ein abgebrochenes Update wird zurückgenommen
