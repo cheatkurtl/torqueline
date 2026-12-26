@@ -8,6 +8,10 @@ layout(location = 8) in vec4 iC1;
 layout(location = 9) in vec4 iC2;
 layout(location = 10) in vec4 iC3; // livery: rgb x3; iC1.a emissive, iC2.a dirt
 out vec3 vP, vN;
+#ifdef PICTURES
+layout(location = 11) in vec3 aT; // imported models: u, v, picture + 1
+out vec3 vT;
+#endif
 out vec4 vC, vM;
 out float vZ;
 
@@ -15,6 +19,9 @@ void main() {
     vec4 w = iM * vec4(aP, 1.0);
     vP = w.xyz;
     vN = mat3(iM) * aN.xyz;
+#ifdef PICTURES
+    vT = aT;
+#endif
     int slot = int(aM.w * 255.0 + .5);
     vec3 c = slot == 1 ? iC1.rgb : slot == 2 ? iC2.rgb : slot == 3 ? iC3.rgb : aC.rgb * aC.rgb;
     vC = vec4(c * aC.a, iC2.a);

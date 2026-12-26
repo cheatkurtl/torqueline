@@ -21,7 +21,7 @@ struct GfxSettings {
 };
 
 struct GpuMesh {
-    uint vao = 0, vbo = 0, ibo = 0;
+    uint vao = 0, vbo = 0, ibo = 0, uvbo = 0, tex = 0; // tex: owned by whoever uploaded it
     int count = 0;
     float radius = 1;
     Vec3 center;
@@ -98,6 +98,8 @@ class Renderer {
     void shutdown(); // render() consumes the frame lists
     GpuMesh upload(const MeshData& m);
     void destroy(GpuMesh& m);
+    uint uploadTex(const TexSet& t);
+    void destroyTex(uint& t);
     bool screenshot(const std::string& path, int w, int h);
 
     bool streamingDone() const { return streamLevel_ <= 0; }

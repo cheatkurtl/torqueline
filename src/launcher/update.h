@@ -17,7 +17,8 @@ struct PackEntry {
 
 std::string sha256(const std::string& data);
 bool inflateRaw(const uint8_t* src, size_t n, std::string& out, size_t maxOut);
-bool unpack(const std::string& archive, std::vector<PackEntry>& out, std::string& err); // .zip or .tar.gz
+bool unpack(const std::string& archive, std::vector<PackEntry>& out, std::string& err,
+            bool keepTop = false); // .zip or .tar.gz; keepTop leaves the names as they are
 int compareVersions(const std::string& a, const std::string& b);                        // "1.10.0" > "1.9.3"
 bool parseSums(const std::string& sums, const std::string& suffix, Release& out);       // suffix: "-windows-x64.zip"
 

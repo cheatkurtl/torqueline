@@ -3,6 +3,7 @@
 #include <cstdint>
 #include <functional>
 #include <string>
+#include <vector>
 
 namespace tl {
 enum Key { // Linux evdev codes = PS/2 set 1 scan codes for the main block: physical positions, layout independent
@@ -104,6 +105,7 @@ struct Input {
     Pad pad;
     uint32_t padHit = 0;
     bool focused = true, quit = false, anyPad = false;
+    std::vector<std::string> dropped; // files pulled onto the window
 };
 
 struct WindowCfg {
@@ -125,6 +127,7 @@ void* platGL(const char* name);
 void platRumble(float low, float high);
 void platSleep(double sec);
 void platMessage(const char* text);
+void platOpenFolder(const std::string& path);
 bool platAudioStart(int rate, AudioCb cb);
 void platAudioStop();
 bool platUdpOpen(const char* host, int port);

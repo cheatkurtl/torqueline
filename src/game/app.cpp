@@ -24,6 +24,12 @@ static std::string fmt(const char* f, double v) {
 
 static bool pathRace(const Session& s) { return s.path() != nullptr; }
 
+// Shipped packs first, then the user's own folder, so personal packs win.
+static std::vector<std::string> modDirs() {
+    std::string shipped = listDir(exeDir() + "/mods", true).empty() ? dataDir() + "/../mods" : exeDir() + "/mods";
+    return {shipped, userDir() + "/mods"};
+}
+
 // ------------------------------------------------------------------------------------------------ start-up
 bool App::boot() {
     cfg_.load();
@@ -65,9 +71,7 @@ bool App::boot() {
         platMessage("Der Renderer konnte nicht gestartet werden. Details stehen in torqueline.log.");
         return false;
     }
-    // Shipped packs first, then the user's own folder, so personal packs win.
-    std::string shipped = listDir(exeDir() + "/mods", true).empty() ? dataDir() + "/../mods" : exeDir() + "/mods";
-    bikes_ = loadBikes(dataDir(), {shipped, userDir() + "/mods"});
+    bikes_ = loadBikes(dataDir(), modDirs());
     if (bikes_.empty()) {
         platMessage("Keine Motorr\xC3\xA4"
                     "der gefunden: Der Ordner data/bikes fehlt.");
@@ -75,9 +79,11 @@ bool App::boot() {
     }
     std::stable_sort(bikes_.begin(), bikes_.end(),
                      [](const BikeSpec& a, const BikeSpec& b) { return (int)a.category < (int)b.category; });
+    bikes_.erase(std::remove_if(bikes_.begin(), bikes_.end(), [](const BikeSpec& b) { return !b.modelFile.empty(); }), bikes_.end());
     handMade_ = bikes_.size();
     for (auto& b : loadCatalog(dataDir(), bikes_))
         bikes_.push_back(b);
+    loadMods();
     for (auto& b : bikes_)
         applyPaint(b);
     if (!loadScreen())
@@ -220,9 +226,23 @@ App::BikeGpu& App::bikeGpu(const BikeSpec& s) {
     b->geo = std::make_unique<Bike>();
     b->geo->init(s);
     b->m = buildBike(*b->geo);
+    if (!s.modelFile.empty()) {
+        std::string err;
+        if (applyModel(*b->geo, b->m, err))
+            modErr_.erase(s.id);
+        else {
+            logf("mod %s: %s", s.id.c_str(), err.c_str());
+            modErr_[s.id] = err; // the built-in shape stays
+        }
+        if (b->m.tex) {
+            b->tex = R_.uploadTex(*b->m.tex);
+            b->m.tex.reset();
+        }
+    }
     MeshData* p[6] = {&b->m.chassis, &b->m.steer, &b->m.lower, &b->m.wheel[0], &b->m.wheel[1], &b->m.swing};
     for (int i = 0; i < 6; i++) {
         b->g[i] = R_.upload(*p[i]);
+        b->g[i].tex = b->tex;
         *p[i] = MeshData{};
     }
     // Browsing the catalogue must not fill the graphics memory: keep the last dozen, drop older ones nobody is riding.
@@ -239,6 +259,7 @@ App::BikeGpu& App::bikeGpu(const BikeSpec& s) {
         if (old != gpu_.end()) {
             for (auto& g : old->second->g)
                 R_.destroy(g);
+            R_.destroyTex(old->second->tex);
             gpu_.erase(old);
         }
         recent_.erase(recent_.begin() + (std::ptrdiff_t)i);
@@ -269,6 +290,55 @@ void App::applyPaint(BikeSpec& b) {
     b.color = kPaint[k].c[0];
     b.color2 = kPaint[k].c[1];
     b.color3 = kPaint[k].c[2];
+}
+
+void App::loadMods() {
+    mods_ = scanMods(userDir() + "/mods");
+    modErr_.clear();
+    vis_.clear();
+    f_.items.clear();
+    bikes_.erase(std::remove_if(bikes_.begin(), bikes_.end(),
+                                [&](const BikeSpec& b) {
+                                    if (b.modelFile.empty())
+                                        return false;
+                                    auto g = gpu_.find(b.id);
+                                    if (g != gpu_.end()) {
+                                        for (auto& m : g->second->g)
+                                            R_.destroy(m);
+                                        R_.destroyTex(g->second->tex);
+                                        gpu_.erase(g);
+                                    }
+                                    recent_.erase(std::remove(recent_.begin(), recent_.end(), b.id), recent_.end());
+                                    return true;
+                                }),
+                 bikes_.end());
+    for (auto& b : loadBikes(dataDir(), modDirs()))
+        if (!b.modelFile.empty())
+            bikes_.push_back(b);
+}
+
+void App::takeDrops() {
+    if (in_.dropped.empty())
+        return;
+    if (scr_ == Scr::Ride || scr_ == Scr::Replay || scr_ == Scr::Results || (!stack_.empty() && stack_[0] != Scr::Main)) {
+        say("Mods bitte im Hauptmenü einfügen", pal::acc, 34, 3);
+        return;
+    }
+    bool any = false;
+    int bad = 0;
+    std::string note;
+    for (auto& f : in_.dropped) {
+        bool ok = addMod(userDir() + "/mods", f, note);
+        any |= ok;
+        bad += !ok;
+    }
+    modNote_ = in_.dropped.size() == 1 || !bad ? note : note + "  (" + std::to_string(bad) + " von " + std::to_string(in_.dropped.size()) + " abgelehnt)";
+    if (any) {
+        loadMods();
+        showBike();
+    }
+    if (scr_ != Scr::Mods)
+        go(Scr::Mods);
 }
 
 void App::showBike() {
@@ -1033,6 +1103,7 @@ void App::frame(float dt) {
             quit_ = true;
         if (!cl_.hidden)
             platSize(bw_, bh_);
+        takeDrops();
         if (bw_ < 16 || bh_ < 16) {
             platSleep(.05);
             return;
@@ -1250,7 +1321,7 @@ int App::run(const CmdLine& c) {
             {"events", Scr::Events}, {"garage", Scr::Garage},     {"setup", Scr::Setup}, {"settings", Scr::Settings},
             {"gfx", Scr::Gfx},       {"controls", Scr::Controls}, {"map", Scr::Map},     {"replays", Scr::Replays},
             {"help", Scr::Help},     {"assist", Scr::Assist},     {"tele", Scr::Tele},   {"pause", Scr::Pause},
-            {"view", Scr::View},      {"update", Scr::Update}};
+            {"view", Scr::View},      {"update", Scr::Update}, {"mods", Scr::Mods}};
         for (auto& e : m)
             if (cl_.screen == e.first)
                 go(e.second);
@@ -1373,7 +1444,7 @@ void App::smoke() { // visits every screen and rides every event for a moment; u
         }
     };
     run(3);
-    for (int s = 0; s <= (int)Scr::Help; s++) {
+    for (int s = 0; s <= (int)Scr::Mods; s++) {
         if (s == (int)Scr::Ride || s == (int)Scr::Replay || s == (int)Scr::Results)
             continue;
         toMenu();

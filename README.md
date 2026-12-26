@@ -15,6 +15,7 @@ Open-World-Motorradsimulation für Windows und Linux. Eigene C++17-Engine ohne F
 ## Was drin ist
 
 - **17 eigene Motorräder in 8 Klassen und ein Katalog mit über 1600 Modelljahren von 17 Marken**, darunter die KTM EXC von 2000 bis 2026. Namen und Baujahre im Katalog sind echt, fehlende technische Daten geschätzt (im Spiel gekennzeichnet). Form und Dekor sind eigene Entwürfe ohne Logos. Daten und Lackierungen liegen als Textdateien vor und lassen sich über [Mod-Pakete](docs/MODDING.md) ändern oder ergänzen.
+- **Eigene 3D-Motorräder:** GLB oder ZIP auf das Hauptmenü ziehen, fertig. Das Spiel trennt Räder, Gabel, Lenker und Schwinge selbst ([Anleitung](docs/MODDING.md#eigenes-3d-modell)).
 - **Fahrphysik mit 1000 Hz:** Kombinierter Reifenschlupf, Federung mit Zug- und Druckstufe, Kettenzug, Kreiselkräfte, Kupplung, Schaltvorgang, Fahrergewicht. Wheelie, Stoppie, Drift, Highsider und Lenkerschlagen folgen aus dem Modell und sind keine Skripte.
 - **Offene Welt, 8 × 8 km:** Rundkurs, Motocross-Strecke, Supermoto-Arena, Stuntpark, Passstraße, Trails, Steinbruch, die Hafenstadt Sundhafen und rund 475.000 Bäume. Tageszeit und Wetter sind frei wählbar, Nässe kostet Grip.
 - **Tricks:** Wheelie und Stoppie auf Knopfdruck, Körpertricks, Flips und Kombos mit Punkten.

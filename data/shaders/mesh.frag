@@ -1,6 +1,10 @@
 #include "common.glsl"
 #include "light.glsl"
 in vec3 vP, vN;
+#ifdef PICTURES
+uniform sampler2DArray tBike;
+in vec3 vT;
+#endif
 in vec4 vC, vM;
 in float vZ;
 out vec4 oC;
@@ -10,6 +14,15 @@ void main() {
     if (dot(N, uCam.xyz - vP) < 0.0)
         N = -N;
     vec3 a = vC.rgb;
+#ifdef PICTURES
+    vec2 tx = dFdx(vT.xy), ty = dFdy(vT.xy);
+    if (vT.z > .5) {
+        vec4 t = textureGrad(tBike, vec3(vT.xy, floor(vT.z + .3) - 1.0), tx, ty);
+        if (fract(vT.z + .05) > .2 && t.a < .4)
+            discard;
+        a *= t.rgb * t.rgb;
+    }
+#endif
     float r = vM.x, m = vM.y, d = vC.a;
     if (d > .01) {
         float n = vn(vP.xz * 9.0 + vP.y * 11.0) * .6 + vn(vP.zy * 23.0) * .4;

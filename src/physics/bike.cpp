@@ -126,6 +126,8 @@ void BikeSpec::fromIni(const Ini& i) {
     N("audio.exhaust_len", exhaustLen);
     N("audio.volume", exhaustVol);
     N("audio.brightness", exhaustBright);
+    N("model.turn", modelTurn);
+    modelZUp = i.str("model.up", modelZUp ? "z" : "y") == "z";
     parseColor(i.str("livery.primary"), color);
     parseColor(i.str("livery.secondary"), color2);
     parseColor(i.str("livery.accent"), color3);
@@ -162,8 +164,16 @@ std::vector<BikeSpec> loadBikes(const std::string& data, const std::vector<std::
                     t = &e;
             if (t)
                 b = *t;
+            else if (i.has("bike.base")) // a mod only names the machine whose engine and chassis it borrows
+                for (auto& e : v)
+                    if (e.id == i.str("bike.base"))
+                        b = e;
             b.id = id;
             b.fromIni(i);
+            if (i.has("model.file")) {
+                b.modelFile = dir + "/../" + i.str("model.file");
+                b.family = "mod:" + id;
+            }
             if (!valid(b)) {
                 logf("bike %s/%s rejected: incomplete spec", dir.c_str(), f.c_str());
                 continue;

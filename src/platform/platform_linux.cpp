@@ -12,6 +12,7 @@
 #include <linux/input.h>
 #include <sys/ioctl.h>
 #include <sys/socket.h>
+#include <sys/wait.h>
 #include <unistd.h>
 #include <atomic>
 #include <cmath>
@@ -398,6 +399,17 @@ void platSleep(double s) {
 }
 
 void platMessage(const char* t) { fprintf(stderr, "%s\n", t); }
+
+void platOpenFolder(const std::string& p) {
+    pid_t c = fork();
+    if (c == 0) {
+        if (fork() == 0)
+            execlp("xdg-open", "xdg-open", p.c_str(), (char*)nullptr);
+        _exit(0);
+    }
+    if (c > 0)
+        waitpid(c, nullptr, 0);
+}
 
 static std::thread aTh;
 static std::atomic<bool> aRun{false};

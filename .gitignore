@@ -12,3 +12,5 @@ CMakeUserPresets.json
 *.o
 __pycache__/
 /torqueline_home/
+*.pkz
+*.glb

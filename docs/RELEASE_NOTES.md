@@ -2,6 +2,12 @@
 **Linux x64:** glibc 2.35 oder neuer. `tar xzf` und `./torqueline-launcher`.
 Das ZIP ist nur das Paket für automatische Updates.
 
+Neu in 1.3:
+
+- **Eigene Motorräder einfügen:** Modell als GLB oder ZIP (glTF, OBJ) auf das Hauptmenü ziehen oder in den Mods-Ordner legen. Räder, Gabel, Lenker und Schwinge erkennt das Spiel selbst. Fahrverhalten im neuen Menü „Mods“ wählbar
+- **Enduros und Motocrosser feiner:** eigener Motor mit Kupplungsdeckel, Wasserpumpe und Zylinderkopf für Zwei- und Viertakter, mehrteilige Verkleidung, Rahmenschutz, Motorschutz
+- Dateien aus MX Bikes (`.pkz`) sind verschlüsselt und lassen sich nicht laden
+
 Neu in 1.2:
 
 - **Installer** mit Startmenü, Desktop-Symbol und sauberer Deinstallation, ohne Administratorrechte

@@ -264,7 +264,7 @@ static bool cleanName(const std::string& in, std::string& out) {
     return true;
 }
 
-static bool unzip(const std::string& z, std::vector<PackEntry>& out, std::string& err) {
+static bool unzip(const std::string& z, std::vector<PackEntry>& out, std::string& err, bool keepTop) {
     err = "ZIP beschädigt";
     size_t e = z.size() < 22 ? std::string::npos : z.rfind(std::string("PK\5\6", 4));
     if (e == std::string::npos || e + 22 > z.size())
@@ -283,6 +283,8 @@ static bool unzip(const std::string& z, std::vector<PackEntry>& out, std::string
         p += 46 + nl + xl + cl;
         if (!cleanName(raw, f.name))
             return false;
+        if (keepTop)
+            f.name = raw;
         if (raw.back() == '/' || f.name.empty())
             continue;
         if ((attr >> 16 & 0xf000) == 0xa000) // symbolic link
@@ -385,10 +387,10 @@ static bool untar(const std::string& g, std::vector<PackEntry>& out, std::string
     return !out.empty();
 }
 
-bool unpack(const std::string& a, std::vector<PackEntry>& out, std::string& err) {
+bool unpack(const std::string& a, std::vector<PackEntry>& out, std::string& err, bool keepTop) {
     out.clear();
     if (!a.compare(0, 2, "PK"))
-        return unzip(a, out, err);
+        return unzip(a, out, err, keepTop);
     if (!a.compare(0, 2, "\x1f\x8b"))
         return untar(a, out, err);
     err = "Unbekanntes Archiv";

@@ -142,7 +142,7 @@ bool Renderer::build(const char* name, const char* vs, const char* fs, const cha
     static const std::pair<const char*, int> units[] = {
         {"tHeight", 0}, {"tInset", 1},  {"tNormal", 2}, {"tInsetN", 3}, {"tSplat", 4}, {"tRoad", 5},  {"tRoadInfo", 6},
         {"tAlb", 7},    {"tNrm", 8},    {"tShadow", 9}, {"tLeaf", 10},  {"tImpC", 11}, {"tImpN", 12}, {"tFont", 13},
-        {"tMap", 14},   {"tNoise", 15}, {"tSrc", 0},    {"tHdr", 0},    {"tDepth", 1}, {"tAo", 2},    {"tBloom", 3}};
+        {"tBike", 12}, {"tMap", 14},   {"tNoise", 15}, {"tSrc", 0},    {"tHdr", 0},    {"tDepth", 1}, {"tAo", 2},    {"tBloom", 3}};
     for (auto& q : units) {
         int l = glGetUniformLocation(s.id, q.first);
         if (l >= 0)
@@ -250,8 +250,34 @@ GpuMesh Renderer::upload(const MeshData& m) {
     glVertexAttribPointer(3, 4, GL_UNSIGNED_BYTE, 1, sizeof(Vtx), (void*)20);
     for (uint i = 0; i < 4; i++)
         glEnableVertexAttribArray(i);
+    if (m.uv.size() == m.v.size()) {
+        glGenBuffers(1, &g.uvbo);
+        glBindBuffer(GL_ARRAY_BUFFER, g.uvbo);
+        glBufferData(GL_ARRAY_BUFFER, (std::ptrdiff_t)(m.uv.size() * sizeof(Vec3)), m.uv.data(), GL_STATIC_DRAW);
+        glVertexAttribPointer(11, 3, GL_FLOAT, 0, sizeof(Vec3), (void*)0);
+        glEnableVertexAttribArray(11);
+    }
     glBindVertexArray(0);
     return g;
+}
+
+uint Renderer::uploadTex(const TexSet& s) {
+    uint t = 0;
+    glGenTextures(1, &t);
+    bindTex(12, GL_TEXTURE_2D_ARRAY, t);
+    glTexImage3D(GL_TEXTURE_2D_ARRAY, 0, GL_RGBA8, s.size, s.size, s.layers, 0, GL_RGBA, GL_UNSIGNED_BYTE, s.px.data());
+    glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_WRAP_S, GL_REPEAT);
+    glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_WRAP_T, GL_REPEAT);
+    glGenerateMipmap(GL_TEXTURE_2D_ARRAY);
+    return t;
+}
+
+void Renderer::destroyTex(uint& t) {
+    if (t)
+        glDeleteTextures(1, &t);
+    t = 0;
 }
 
 void Renderer::destroy(GpuMesh& m) {
@@ -260,6 +286,8 @@ void Renderer::destroy(GpuMesh& m) {
     glDeleteVertexArrays(1, &m.vao);
     glDeleteBuffers(1, &m.vbo);
     glDeleteBuffers(1, &m.ibo);
+    if (m.uvbo)
+        glDeleteBuffers(1, &m.uvbo);
     m = GpuMesh{};
 }
 
@@ -391,6 +419,7 @@ bool Renderer::init(int w, int h, const GfxSettings& s) {
 
     const D ds[] = {{"terrain", "terrain.vert", "terrain.frag", ""},
                     {"mesh", "mesh.vert", "mesh.frag", ""},
+                    {"meshT", "mesh.vert", "mesh.frag", "#define PICTURES"},
                     {"depth", "depth.vert", "depth.frag", ""},
                     {"tree", "tree.vert", "tree.frag", ""},
                     {"treeD", "tree.vert", "tree.frag", "#define DEPTH"},
@@ -1113,6 +1142,8 @@ void Renderer::drawItems(const std::vector<DrawItem>& v, Shader&,
         while (j < order.size() && order[j].first == order[i].first)
             b.push_back(v[order[j++].second].inst);
         size_t off = stream(b.data(), b.size() * sizeof(MeshInst));
+        if (order[i].first->tex)
+            bindTex(12, GL_TEXTURE_2D_ARRAY, order[i].first->tex);
         glBindVertexArray(order[i].first->vao);
         glBindBuffer(GL_ARRAY_BUFFER, inst_);
         bindInst(off, 0);
@@ -1585,8 +1616,15 @@ void Renderer::render(Frame& f, int ow, int oh) {
     {
         PROF("Objekte");
         gpuBegin("Objekte");
+        static std::vector<DrawItem> own, foreign; // only imported models pay for the picture lookup
+        own.clear();
+        foreign.clear();
+        for (auto& d : f.items)
+            (d.mesh && d.mesh->tex ? foreign : own).push_back(d);
+        if (!foreign.empty())
+            drawItems(foreign, sh("meshT"), planes_);
         Shader& s = sh("mesh");
-        drawItems(f.items, s, planes_);
+        drawItems(own, s, planes_);
         static std::vector<DrawItem> pr;
         pr.clear();
         float night = u_.misc.x;

@@ -77,6 +77,9 @@ struct BikeSpec {
     float exhaustLen = 1.f, exhaustVol = .8f, exhaustBright = .5f;
     Vec3 color{.8f, .1f, .1f}, color2{.05f, .05f, .06f}, color3{.9f, .9f, .9f};
     std::string number = "7";
+    std::string modelFile; // 3D model from a mod pack, empty = the built-in one
+    float modelTurn = 0;   // degrees around the vertical axis
+    bool modelZUp = false;
     float torqueAt(float rpm) const;
     float peakPower() const;
     float topGearSpeed() const;

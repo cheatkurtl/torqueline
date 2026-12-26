@@ -81,6 +81,21 @@ static LRESULT CALLBACK proc(HWND h, UINT m, WPARAM w, LPARAM l) {
             gAcc.quit = true;
         return 0;
     }
+    case WM_DROPFILES: {
+        HDROP d = (HDROP)w;
+        UINT n = DragQueryFileW(d, 0xffffffff, nullptr, 0);
+        for (UINT i = 0; i < n; i++) {
+            std::wstring f(DragQueryFileW(d, i, nullptr, 0) + 1, 0);
+            DragQueryFileW(d, i, &f[0], (UINT)f.size());
+            int k = WideCharToMultiByte(CP_UTF8, 0, f.c_str(), -1, nullptr, 0, nullptr, nullptr);
+            std::string u((size_t)std::max(1, k), 0);
+            WideCharToMultiByte(CP_UTF8, 0, f.c_str(), -1, &u[0], k, nullptr, nullptr);
+            u.pop_back();
+            gAcc.dropped.push_back(u);
+        }
+        DragFinish(d);
+        return 0;
+    }
     case WM_KEYUP:
     case WM_SYSKEYUP:
         gAcc.key[keyOf(l)] = false;
@@ -157,6 +172,7 @@ bool platOpen(const WindowCfg& c) {
         W = CreateWindowW(L"Torqueline", wide(c.title).c_str(), WS_OVERLAPPEDWINDOW, CW_USEDEFAULT, CW_USEDEFAULT,
                           r.right - r.left, r.bottom - r.top, nullptr, nullptr, I, nullptr);
         DC = GetDC(W);
+        DragAcceptFiles(W, TRUE);
         SetPixelFormat(DC, ChoosePixelFormat(DC, &pf), &pf);
     };
     make();
@@ -306,6 +322,7 @@ void platPump(Input& in) {
     for (bool& h : gAcc.mhit)
         h = false;
     gAcc.mdx = gAcc.mdy = gAcc.wheel = 0;
+    gAcc.dropped.clear();
     if (gGrab && in.focused) {
         RECT r;
         GetClientRect(W, &r);
@@ -365,6 +382,14 @@ void* platGL(const char* n) {
 void platSleep(double s) {
     if (s > .002)
         Sleep((DWORD)((s - .001) * 1000));
+}
+
+void platOpenFolder(const std::string& p) {
+    std::wstring w = wide(p);
+    for (wchar_t& c : w)
+        if (c == L'/')
+            c = L'\\';
+    ShellExecuteW(W, L"explore", w.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
 }
 
 void platMessage(const char* t) { MessageBoxW(nullptr, wide(t).c_str(), L"Torqueline", MB_OK | MB_ICONERROR); }

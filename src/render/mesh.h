@@ -1,6 +1,7 @@
 // CPU mesh building: lofts, tubes, boxes, revolved shapes. All models in the game are built from these at load time.
 #pragma once
 #include <functional>
+#include <memory>
 #include <vector>
 #include "core/math.h"
 #include "physics/bike.h"
@@ -24,9 +25,15 @@ struct Sec {
     float z, y, hw, hh, e = 2.4f, x = 0;
 }; // one loft section: position along Z, centre height, half sizes, superellipse exponent
 
+struct TexSet { // pictures of an imported model: square layers of one size, RGBA
+    int size = 0, layers = 0;
+    std::vector<uint8_t> px;
+};
+
 struct MeshData {
     std::vector<Vtx> v;
     std::vector<uint32_t> i;
+    std::vector<Vec3> uv; // imported models only: u, v, layer + 1 (0 = no picture)
     uint32_t vert(Vec3 p, Vec3 n, const Mat& m);
     void quad(Vec3 a, Vec3 b, Vec3 c, Vec3 d, const Mat& m);
     void tri(Vec3 a, Vec3 b, Vec3 c, const Mat& m);
@@ -53,6 +60,7 @@ struct BikeModel {
     Vec3 grip[2], peg[2], seat, swingPivot, headlight, tail, exhaust;
     float swingLen = .55f;
     bool dirtRider = false;
+    std::shared_ptr<TexSet> tex;
     float torsoLean = .3f;
 };
 

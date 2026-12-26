@@ -185,6 +185,75 @@ void App::updateScreen() {
     menu("", "", it, x + 14, y + 190, w - 28, 58);
 }
 
+void App::modsScreen() {
+    std::vector<Item> it;
+    auto add = [&](const std::string& l, const std::string& v, const char* h, std::function<void()> f) {
+        Item i;
+        i.label = l;
+        i.value = v;
+        i.hint = h;
+        i.ok = f;
+        it.push_back(i);
+    };
+    add("Mods-Ordner öffnen", "", "Dateien hineinkopieren, danach neu einlesen", [this] {
+        makeDirs(userDir() + "/mods");
+        if (!cl_.hidden)
+            platOpenFolder(userDir() + "/mods");
+    });
+    add("Neu einlesen", "", "", [this] {
+        loadMods();
+        showBike();
+        modNote_ = fmt("%.0f Einträge gefunden", (double)mods_.size());
+    });
+    for (auto& m : mods_) {
+        size_t s = m.ini.rfind('/');
+        std::string id = m.ok ? m.ini.substr(s + 1, m.ini.size() - s - 5) : "";
+        const BikeSpec* b = nullptr;
+        for (auto& k : bikes_)
+            if (m.ok && k.id == id && !k.modelFile.empty())
+                b = &k;
+        Item i;
+        i.label = m.name.size() > 34 ? m.name.substr(0, 33) + "…" : m.name;
+        if (!b) {
+            i.value = m.ok ? "Paket ohne 3D-Modell" : m.note;
+            i.on = false;
+            it.push_back(i);
+            continue;
+        }
+        Ini ini;
+        ini.load(m.ini);
+        const std::string base = ini.str("bike.base");
+        auto& all = modBases();
+        size_t at = 0;
+        for (size_t k = 0; k < all.size(); k++)
+            if (base == all[k].first)
+                at = k;
+        auto e = modErr_.find(id);
+        i.value = e != modErr_.end() ? e->second : base.empty() ? "eigene Fahrwerte" : std::string("fährt wie ") + all[at].second;
+        i.ok = [this, id, brand = b->brand] {
+            cfg_.bike = id;
+            dirtyCfg_ = true;
+            brand_.clear();
+            showBike();
+            go(Scr::Garage);
+        };
+        if (!base.empty())
+            i.adj = [this, at, path = m.ini](int d) {
+                auto& l = modBases();
+                Ini n;
+                n.load(path);
+                n.set("bike.base", std::string(l[(at + l.size() + (size_t)(d > 0 ? 1 : l.size() - 1)) % l.size()].first));
+                n.save(path);
+                loadMods();
+                showBike();
+            };
+        it.push_back(i);
+    }
+    menu("Mods", "Motorrad als GLB oder ZIP auf das Fenster ziehen   Links / rechts: Fahrverhalten   Enter: auswählen", it, 90, 200, 1150, 46);
+    if (!modNote_.empty())
+        ui_.text(90, ui_.H - 110, 28, modNote_, pal::acc);
+}
+
 void App::draw(float dt) {
     const Scr at = scr_;
     bool inGame = scr_ == Scr::Ride || scr_ == Scr::Results || scr_ == Scr::Replay;
@@ -225,6 +294,10 @@ void App::draw(float dt) {
         add("Sundhafen", "Direkt in die Stadt: Hochhäuser, Hafen, Marktplatz", [this] { freeRide(w_.citySpawn, PI / 2); });
         add("Events", "Rennen, Zeitfahren, Trial und Stunt-Show", [this] { go(Scr::Events); });
         add("Garage", "Motorrad wählen und Fahrwerk abstimmen", [this] { go(Scr::Garage); });
+        add("Mods", "Eigene Motorräder einfügen (GLB, OBJ, ZIP)", [this] {
+            modNote_.clear();
+            go(Scr::Mods);
+        });
         add("Wetter und Tageszeit", "", [this] { go(Scr::Weather); });
         add("Replays", "", [this] {
             repFiles_.clear();
@@ -235,7 +308,7 @@ void App::draw(float dt) {
         if (!newVersion_.empty())
             add("Neues Update installieren", "Das Spiel wird danach neu gestartet", [this] { installUpdate(); });
         add("Beenden", "", [this] { quit_ = true; });
-        menu("", "", it, 90, 290, 470, 58);
+        menu("", "", it, 90, 280, 470, 54);
         bikeCard(ui_.W - 560, ui_.H - 330, 480);
         ui_.text(ui_.W - 80, 70, 26,
                  fmt("%.0f", md) + " / " + fmt("%.0f Medaillen", (double)w_.events.size()) + fmt("   %.0f × Gold", gold),
@@ -280,6 +353,9 @@ void App::draw(float dt) {
         break;
     case Scr::Update:
         updateScreen();
+        break;
+    case Scr::Mods:
+        modsScreen();
         break;
     case Scr::Help:
         help();
@@ -808,6 +884,22 @@ void App::garage() {
             dirtyCfg_ = true;
             showBike();
         };
+        if (!now.modelFile.empty()) { // imported machines carry their own paint; here they can be turned around instead
+            p.label = "Modell drehen";
+            p.value = fmt("%.0f°", now.modelTurn);
+            p.adj = [this, id = now.id](int d) {
+                for (auto& m : mods_)
+                    if (m.ok && m.ini.find("/" + id + ".ini") != std::string::npos) {
+                        Ini i;
+                        i.load(m.ini);
+                        i.set("model.turn", (int)std::fmod(i.num("model.turn", 0) + (d > 0 ? 90 : 270), 360.f));
+                        i.save(m.ini);
+                        loadMods();
+                        showBike();
+                        return;
+                    }
+            };
+        }
         it.push_back(p);
     }
     for (auto& l : lines) {

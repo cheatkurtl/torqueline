@@ -12,6 +12,31 @@ mods/mein-pack/bikes/eigene.ini    neuer Name: zusätzliches Motorrad
 
 Das Hauptspiel enthält nur erfundene Marken. Wer Pakete mit echten Marken weitergibt, braucht dafür die Rechte.
 
+## Eigenes 3D-Modell
+
+1. Modell besorgen oder bauen: `.glb` (empfohlen) oder eine `.zip` mit glTF oder OBJ samt Bildern.
+2. Im Hauptmenü auf das Fenster ziehen (Windows) oder unter „Mods“ den Ordner öffnen, Datei hineinlegen, „Neu einlesen“.
+3. Unter „Mods“ mit links/rechts wählen, wie es fahren soll, mit Enter in die Garage.
+
+Das Spiel legt dazu `bikes/mod_<name>.ini` an:
+
+```
+[bike]
+base = mx450f        Motor und Fahrwerk von diesem Motorrad; jedes Feld unten lässt sich zusätzlich überschreiben
+brand = Mods
+model = Mein Motorrad
+[model]
+file = scene.glb     Pfad ab dem Paketordner
+turn = 0             Drehung in Grad, auch in der Garage einstellbar
+up = y               z, wenn das Modell auf der Seite liegt
+```
+
+Größe und Lage passt das Spiel an: Beide Achsen landen auf den Achsen der Physik. Bewegliche Teile erkennt es an Form und Lage, sicherer mit Namen wie `wheel_front`, `wheel_rear`, `fork`, `handlebar`, `swingarm`. Sind die Räder fest mit dem Rahmen verschmolzen, drehen sie sich nicht.
+
+Gelesen werden PNG und JPEG als Farbbild, Rauheit und Metall je Material. Nicht gelesen: Draco- und Meshopt-Kompression, Normalmaps, Animationen, mehr als 3 Millionen Dreiecke.
+
+**MX Bikes:** `.pkz`-Dateien sind verschlüsselt, das Spiel öffnet sie nicht. Hast du die Rechte an einem Modell oder die Ausgangsdatei vom Ersteller, exportiere sie in Blender als GLB.
+
 ## Felder
 
 | Schlüssel | Bedeutung | Einheit |

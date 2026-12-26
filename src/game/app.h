@@ -7,6 +7,7 @@
 #include <unordered_map>
 #include "audio/audio.h"
 #include "fx.h"
+#include "sim_mods.h"
 #include "sim_session.h"
 #include "ui.h"
 
@@ -38,7 +39,8 @@ enum class Scr {
     Replay,
     Tele,
     Help,
-    Update
+    Update,
+    Mods
 };
 
 struct Item {
@@ -65,6 +67,7 @@ class App {
     struct BikeGpu {
         BikeModel m;
         GpuMesh g[6];
+        uint tex = 0;
         std::unique_ptr<Bike> geo;
     };
 
@@ -127,6 +130,12 @@ class App {
     void teleScreen();
     void help();
     void updateScreen();
+    void modsScreen();
+    void loadMods(); // (re)reads the mods folder and replaces the imported machines
+    void takeDrops();
+    std::vector<ModEntry> mods_;
+    std::string modNote_;
+    std::map<std::string, std::string> modErr_; // bike id -> why its model could not be used
     void lookForUpdate();
     void installUpdate();
     void bikeCard(float x, float y, float w);
