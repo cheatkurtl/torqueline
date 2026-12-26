@@ -57,7 +57,7 @@ jobs:
       - uses: actions/checkout@v4
       - run: sudo apt-get update -q && sudo apt-get install -y -q ninja-build
       - run: cmake -G Ninja -S . -B build -DCMAKE_BUILD_TYPE=RelWithDebInfo -DTL_ASAN=ON -DTL_BUILD_GAME=OFF && cmake --build build -- -k 0
-      - run: ctest --test-dir build --output-on-failure -j 4
+      - run: ctest --test-dir build --output-on-failure -j 4 -E "ring_race|mx_race|enduro|alm|pass" # the slow races run in the normal jobs
         env: { UBSAN_OPTIONS: "halt_on_error=1:print_stacktrace=1" }
 
   release:
