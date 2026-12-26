@@ -163,22 +163,24 @@ struct PanelPt {
     float z, y;
 };
 
-static void panel(MeshData& m, const std::vector<PanelPt>& o, int side, const std::function<float(float, float)>& x, float dome,
-                  const Mat& mt) {
-    const int K = (int)o.size(), S = K * 4;
+using PanelX = std::function<float(float, float)>;
+
+static PanelX panel(MeshData& m, const std::vector<PanelPt>& o, int side, const PanelX& x, float dome, const Mat& mt) {
+    const int K = (int)o.size(), S = K * 8;
     std::vector<PanelPt> c((size_t)S);
     PanelPt mid{0, 0};
     for (int i = 0; i < S; i++) { // rounded corners: cubic B-spline blended towards the given points
-        const PanelPt &a = o[(size_t)((i / 4 + K - 1) % K)], &b = o[(size_t)(i / 4)], &d = o[(size_t)((i / 4 + 1) % K)],
-                      &e = o[(size_t)((i / 4 + 2) % K)];
-        const float t = (i % 4) / 4.f, t2 = t * t, t3 = t2 * t;
+        const PanelPt &a = o[(size_t)((i / 8 + K - 1) % K)], &b = o[(size_t)(i / 8)], &d = o[(size_t)((i / 8 + 1) % K)],
+                      &e = o[(size_t)((i / 8 + 2) % K)];
+        const float t = (i % 8) / 8.f, t2 = t * t, t3 = t2 * t;
         const float w0 = (1 - 3 * t + 3 * t2 - t3) / 6, w1 = (4 - 6 * t2 + 3 * t3) / 6, w2 = (1 + 3 * t + 3 * t2 - 3 * t3) / 6, w3 = t3 / 6;
         const float bz = a.z * w0 + b.z * w1 + d.z * w2 + e.z * w3, by = a.y * w0 + b.y * w1 + d.y * w2 + e.y * w3;
         c[(size_t)i] = {lerpf(lerpf(b.z, d.z, t), bz, .55f), lerpf(lerpf(b.y, d.y, t), by, .55f)};
         mid.z += c[(size_t)i].z / S;
         mid.y += c[(size_t)i].y / S;
     }
-    static const float ring[6][2] = {{.985f, -.010f}, {1.f, -.003f}, {.985f, .002f}, {.90f, .25f}, {.55f, .80f}, {.02f, 1.f}};
+    static constexpr int RINGS = 9;
+    static const float ring[RINGS][2] = {{.985f, -.010f}, {1.f, -.003f}, {.985f, .002f}, {.93f, .20f}, {.82f, .46f}, {.66f, .70f}, {.46f, .87f}, {.24f, .97f}, {.004f, 1.f}};
     std::vector<Vec3> p;
     for (auto& g : ring)
         for (int i = 0; i < S; i++) {
@@ -190,7 +192,160 @@ static void panel(MeshData& m, const std::vector<PanelPt>& o, int side, const st
     float area = 0;
     for (int i = 0; i < S; i++)
         area += c[(size_t)i].z * c[(size_t)((i + 1) % S)].y - c[(size_t)((i + 1) % S)].z * c[(size_t)i].y;
-    m.grid(p, 6, S, false, true, [&](int, int) { return mt; }, (area > 0) == (side > 0));
+    m.grid(p, RINGS, S, true, true, [&](int, int) { return mt; }, (area > 0) == (side > 0));
+    return [c, mid, x, dome](float z, float y) { // distance from the centre line on the finished surface
+        const float a = std::atan2(y - mid.y, z - mid.z), d = std::hypot(y - mid.y, z - mid.z);
+        float edge = 1e9f; // outline in this direction
+        for (size_t i = 0; i < c.size(); i++) {
+            const PanelPt &p0 = c[i], &p1 = c[(i + 1) % c.size()];
+            const float dx = std::cos(a), dy = std::sin(a), ex = p1.z - p0.z, ey = p1.y - p0.y, den = dx * ey - dy * ex;
+            if (std::fabs(den) < 1e-9f)
+                continue;
+            const float t = ((p0.z - mid.z) * ey - (p0.y - mid.y) * ex) / den, u = ((p0.z - mid.z) * dy - (p0.y - mid.y) * dx) / den;
+            if (t > 0 && u >= 0 && u <= 1)
+                edge = std::min(edge, t);
+        }
+        const float g = sat(d / edge);
+        float h = 0;
+        for (int i = 2; i + 1 < RINGS; i++)
+            if (g <= ring[i][0] && g >= ring[i + 1][0])
+                h = lerpf(ring[i][1], ring[i + 1][1], (ring[i][0] - g) / (ring[i][0] - ring[i + 1][0]));
+        if (g < ring[RINGS - 1][0])
+            h = 1;
+        return x(z, y) + .002f + h * dome;
+    };
+}
+
+// Water-cooled single for the dirt bikes: cast cases, bolted covers, cylinder with studs, and what a two- or four-stroke wears on top.
+// ec = crankcase centre, cb = cylinder foot, cd = cylinder axis, h = cylinder height, rad = lower end of the radiators (one side, +x)
+static void dirtEngine(MeshData& c, Vec3 ec, Vec3 cb, Vec3 cd, float h, bool two, Vec3 radTop, Vec3 radLow) {
+    Mat cast = CAST, dark = DARKMET, alu = ALU, cover = two ? BLACK : DARKMET;
+    cast.c = {.60f, .60f, .61f};
+    cast.rough = .62f;
+    alu.rough = .45f;
+    cover.rough = .42f;
+    const Mat3 cy = basisZ(cd, {1, 0, 0}); // x = across the bike, z = up the cylinder
+    auto bolt = [&](Vec3 p, float k, float r = .0055f) { // hexagon head with a washer, pointing sideways
+        c.cyl(p, p + Vec3{k * .0015f, 0, 0}, r * 1.45f, r * 1.45f, alu, 10);
+        c.cyl(p + Vec3{k * .0015f, 0, 0}, p + Vec3{k * .0065f, 0, 0}, r, r * .92f, STEEL, 6);
+    };
+    auto ring = [&](Vec3 p, float k, float r, int n, float turn = 0) {
+        for (int i = 0; i < n; i++) {
+            const float a = turn + i * 2 * PI / n;
+            bolt(p + Vec3{0, std::sin(a) * r, std::cos(a) * r}, k);
+        }
+    };
+    // cases: two halves with a joint in the middle, outline of crank, clutch and gearbox
+    const std::vector<PanelPt> shape{{ec.z + .165f, ec.y - .015f}, {ec.z + .150f, ec.y + .060f}, {ec.z + .095f, ec.y + .095f}, {ec.z + .005f, ec.y + .092f},
+                                     {ec.z - .090f, ec.y + .080f}, {ec.z - .185f, ec.y + .055f}, {ec.z - .205f, ec.y - .010f}, {ec.z - .150f, ec.y - .065f},
+                                     {ec.z - .030f, ec.y - .105f}, {ec.z + .095f, ec.y - .105f}, {ec.z + .150f, ec.y - .070f}};
+    c.loft({{ec.z - .19f, ec.y + .015f, .070f, .055f, 4}, {ec.z - .08f, ec.y + .000f, .078f, .088f, 4}, {ec.z + .08f, ec.y - .006f, .078f, .096f, 4}, {ec.z + .155f, ec.y - .006f, .070f, .060f, 4}},
+           cast, 20);
+    for (int k = -1; k <= 1; k += 2) {
+        panel(c, shape, k, [](float, float) { return .072f; }, .018f, cast);
+        for (auto& q : {PanelPt{.148f, .040f}, PanelPt{.128f, -.078f}, PanelPt{-.020f, -.092f}, PanelPt{-.140f, -.050f}, PanelPt{-.188f, .020f}, PanelPt{-.090f, .068f}})
+            bolt(ec + Vec3{k * .076f, q.y, q.z}, (float)k, .005f);
+        for (int i = 0; i < 5; i++) // stiffening ribs from the cylinder foot down to the crank
+            c.box(ec + Vec3{k * .088f, .068f - .004f * std::abs(i - 2), .010f + i * .024f}, {.006f, .024f, .0022f}, cast, .001f);
+    }
+    // right (-x): clutch cover with raised rim, water pump, kick shaft
+    const Vec3 cl = ec + Vec3{0, -.004f, -.030f}, pump = ec + Vec3{0, -.050f, .092f};
+    c.cyl(cl + Vec3{-.080f, 0, 0}, cl + Vec3{-.112f, 0, 0}, .088f, .084f, cast, 40);
+    c.cyl(cl + Vec3{-.112f, 0, 0}, cl + Vec3{-.124f, 0, 0}, .072f, .069f, cover, 40);
+    c.cyl(cl + Vec3{-.124f, 0, 0}, cl + Vec3{-.128f, 0, 0}, .060f, .052f, cover, 40);
+    c.cyl(cl + Vec3{-.128f, 0, 0}, cl + Vec3{-.131f, 0, 0}, .024f, .022f, dark, 28);
+    for (int i = 0; i < 6; i++) { // spokes pressed into the lid
+        const float a = i * PI / 3 + .3f;
+        c.box(basisZ(Vec3{0, std::sin(a), std::cos(a)}, {1, 0, 0}), cl + Vec3{-.1275f, std::sin(a) * .038f, std::cos(a) * .038f}, {.0022f, .0035f, .014f}, dark, .001f);
+    }
+    ring(cl + Vec3{-.112f, 0, 0}, -1, .0785f, 8, .2f);
+    c.cyl(pump + Vec3{-.080f, 0, 0}, pump + Vec3{-.108f, 0, 0}, .040f, .036f, cast, 28);
+    c.cyl(pump + Vec3{-.108f, 0, 0}, pump + Vec3{-.116f, 0, 0}, .024f, .020f, cast, 24);
+    ring(pump + Vec3{-.107f, 0, 0}, -1, .031f, 4, .6f);
+    c.tube({pump + Vec3{-.110f, .010f, .012f}, pump + Vec3{-.112f, .050f, .060f}, Vec3{-radLow.x, radLow.y - .03f, radLow.z - .02f}, Vec3{-radLow.x, radLow.y + .012f, radLow.z}},
+           .0115f, BLACK, 12); // cold water in
+    // left (+x): ignition cover, chain sprocket guard with slots, gear shaft, starter motor
+    const Vec3 ig = ec + Vec3{0, -.008f, .062f}, sg = ec + Vec3{0, .012f, -.130f};
+    c.cyl(ig + Vec3{.080f, 0, 0}, ig + Vec3{.108f, 0, 0}, .074f, .069f, cast, 36);
+    c.cyl(ig + Vec3{.108f, 0, 0}, ig + Vec3{.118f, 0, 0}, .056f, .050f, cover, 36);
+    c.cyl(ig + Vec3{.118f, 0, 0}, ig + Vec3{.120f, 0, 0}, .034f, .031f, dark, 28);
+    ring(ig + Vec3{.107f, 0, 0}, 1, .063f, 6, .4f);
+    panel(c, {{sg.z + .058f, sg.y + .040f}, {sg.z + .010f, sg.y + .056f}, {sg.z - .050f, sg.y + .038f}, {sg.z - .058f, sg.y - .016f}, {sg.z - .012f, sg.y - .050f}, {sg.z + .050f, sg.y - .036f}}, 1,
+          [](float, float) { return .094f; }, .012f, BLACK);
+    for (int i = 0; i < 4; i++)
+        c.box(toMat3(axisAngle({1, 0, 0}, .5f)), sg + Vec3{.1055f, .002f, -.030f + i * .019f}, {.0015f, .020f - .003f * std::abs(i - 1), .0032f}, dark, .001f);
+    c.cyl(ec + Vec3{.045f, .088f, -.060f}, ec + Vec3{-.060f, .088f, -.060f}, .026f, .026f, dark, 22); // starter behind the cylinder
+    c.cyl(ec + Vec3{.045f, .088f, -.060f}, ec + Vec3{.056f, .088f, -.060f}, .029f, .024f, cast, 22);
+    // cylinder: foot flange with nuts, jacket, dark gasket lines
+    auto up = [&](float t) { return cb + cd * (h * t); };
+    c.box(cy, up(.045f), {.066f, .070f, h * .035f}, cast, .010f);
+    c.box(cy, up(.085f), {.062f, .066f, .0012f}, dark);
+    c.box(cy, up(.30f), {.057f, .061f, h * .215f}, cast, .024f);
+    for (float t : {.17f, .30f, .43f}) // cast webs around the water jacket
+        c.box(cy, up(t), {.0605f, .0645f, .0028f}, cast, .002f);
+    for (int k = -1; k <= 1; k += 2)
+        for (int q = -1; q <= 1; q += 2) {
+            const Vec3 e = cy.x * (k * .056f) + cy.y * (q * .059f);
+            c.cyl(up(.08f) + e, up(.125f) + e, .0075f, .0075f, STEEL, 6);
+        }
+    const Vec3 fwd = cy.y.z > 0 ? cy.y : cy.y * -1.f;
+    if (two) {
+        // exhaust valve housing, exhaust flange, domed head, plug
+        c.box(cy, up(.43f) + fwd * .046f, {.050f, .030f, .024f}, cast, .008f);
+        for (int k = -1; k <= 1; k += 2) {
+            c.cyl(up(.43f) + fwd * .046f + Vec3{k * .050f, 0, 0}, up(.43f) + fwd * .046f + Vec3{k * .060f, 0, 0}, .019f, .017f, cover, 22);
+            bolt(up(.43f) + fwd * .046f + Vec3{k * .060f, 0, 0}, (float)k, .0045f);
+        }
+        c.box(cy, up(.525f), {.062f, .066f, .0014f}, dark);
+        c.cyl(up(.53f), up(.60f), .064f, .062f, cast, 36);
+        c.cyl(up(.60f), up(.66f), .062f, .040f, cast, 36);
+        for (int i = 0; i < 6; i++) {
+            const float a = i * PI / 3 + .5f;
+            const Vec3 e = cy.x * (std::cos(a) * .053f) + cy.y * (std::sin(a) * .053f);
+            c.cyl(up(.585f) + e, up(.645f) + e, .0068f, .0062f, STEEL, 6);
+        }
+        c.cyl(up(.65f), up(.70f), .012f, .010f, STEEL, 6);
+        c.cyl(up(.69f), up(.80f), .0115f, .0095f, BLACK, 14);
+        c.tube({up(.78f), up(.86f) - fwd * .02f, up(.80f) - fwd * .09f, up(.60f) - fwd * .13f}, .0038f, BLACK, 7);
+        c.cyl(up(.60f) + fwd * .040f, up(.70f) + fwd * .055f, .016f, .015f, cast, 18); // hot water out
+        for (int k = -1; k <= 1; k += 2)
+            c.tube({up(.68f) + fwd * .052f, up(.76f) + fwd * .075f + Vec3{k * .030f, 0, 0}, Vec3{k * radTop.x, radTop.y - .02f, radTop.z - .045f}, Vec3{k * radTop.x, radTop.y, radTop.z}}, .0115f, BLACK, 12);
+    } else {
+        // head with cam box and valve cover, chain tunnel on the left, oil filter on the right
+        c.box(cy, up(.525f), {.063f, .067f, .0014f}, dark);
+        c.box(cy, up(.63f), {.064f, .066f, h * .095f}, cast, .014f);
+        for (int i = 0; i < 3; i++)
+            c.box(cy, up(.57f + i * .055f), {.067f, .069f, .0024f}, cast, .001f);
+        c.box(cy, up(.735f), {.066f, .070f, .0014f}, dark);
+        c.box(cy, up(.82f), {.060f, .068f, h * .075f}, cover, .018f);
+        c.box(cy, up(.905f), {.026f, .054f, h * .018f}, cover, .006f);
+        for (int k = -1; k <= 1; k += 2)
+            for (int q = -1; q <= 1; q += 2) {
+                const Vec3 e = cy.x * (k * .046f) + cy.y * (q * .052f);
+                c.cyl(up(.88f) + e, up(.915f) + e, .0070f, .0065f, STEEL, 6);
+            }
+        c.box(cy, up(.42f) + Vec3{.062f, 0, 0}, {.011f, .036f, h * .36f}, cast, .006f);
+        c.cyl(up(.66f) + Vec3{.064f, 0, 0}, up(.66f) + Vec3{.076f, 0, 0}, .021f, .019f, cover, 22);
+        bolt(up(.66f) + Vec3{.076f, 0, 0}, 1);
+        const Vec3 of = ec + Vec3{-.078f, .055f, .085f};
+        c.cyl(of, of + Vec3{-.030f, 0, 0}, .024f, .022f, cast, 22);
+        ring(of + Vec3{-.030f, 0, 0}, -1, .014f, 3);
+        c.cyl(up(.62f) + fwd * .055f, up(.66f) + fwd * .082f, .015f, .014f, cast, 18);
+        for (int k = -1; k <= 1; k += 2)
+            c.tube({up(.655f) + fwd * .078f, up(.72f) + fwd * .092f + Vec3{k * .030f, 0, 0}, Vec3{k * radTop.x, radTop.y - .02f, radTop.z - .045f}, Vec3{k * radTop.x, radTop.y, radTop.z}}, .0115f, BLACK, 12);
+    }
+    // intake: rubber boot, throttle body with cable wheel, clamps, boot to the air box
+    const Vec3 in = up(two ? .24f : .64f) - fwd * .055f, dir = normalize(fwd * -1.f + Vec3{0, two ? .22f : .10f, 0});
+    auto along = [&](float d) { return in + dir * d; };
+    c.box(basisZ(dir, {1, 0, 0}), along(.004f), {.036f, .030f, .007f}, cast, .006f);
+    c.cyl(along(.010f), along(.038f), .025f, .025f, BLACK, 20);
+    c.cyl(along(.038f), along(.095f), .029f, .029f, alu, 24);
+    c.cyl(along(.095f), along(.150f), .027f, .038f, BLACK, 20);
+    for (float d : {.014f, .036f, .098f})
+        c.cyl(along(d), along(d + .006f), .0275f, .0275f, STEEL, 24);
+    c.cyl(along(.066f) + Vec3{.028f, 0, 0}, along(.066f) + Vec3{.044f, 0, 0}, .018f, .018f, dark, 20);
+    c.box(along(.066f) + Vec3{-.034f, .004f, 0}, {.012f, .017f, .017f}, BLACK, .004f);
+    c.tube({along(.066f) + Vec3{.040f, .016f, 0}, along(.05f) + Vec3{.055f, .09f, .03f}, Vec3{.040f, radTop.y + .03f, radTop.z - .10f}}, .0035f, BLACK, 6); // throttle cable
 }
 
 BikeModel buildBike(const Bike& bk) {
@@ -361,10 +516,12 @@ BikeModel buildBike(const Bike& bk) {
             std::vector<Vec3> hg;
             for (int i = 0; i < A; i++)
                 for (int j = 0; j < B; j++) {
-                    const float v = i / (A - 1.f) * 2 - 1, u = j / (B - 1.f), up = lerpf(.050f, .030f, u) + .020f * std::sin(u * PI), dn = lerpf(.030f, .062f, u) * (1 - .35f * smooth(.8f, 1, u));
-                    hg.push_back({d * (gx - .185f + .235f * u), gy + .006f + (v > 0 ? v * up : v * dn), gz + .125f - .060f * u * u - .030f * std::pow(std::fabs(v), 2.f)});
+                    const float v = i / (A - 1.f) * 2 - 1, u = j / (B - 1.f), up = lerpf(.030f, .034f, u) + .030f * smooth(0, .45f, u) * (1 - smooth(.55f, 1, u) * .7f), dn = lerpf(.022f, .066f, smooth(0, .75f, u)) * (1 - .45f * smooth(.80f, 1, u));
+                    hg.push_back({d * (gx - .185f + .235f * u), gy + .006f + (v > 0 ? v * up : v * dn), gz + .125f - .060f * u * u - .013f * v * v});
                 }
             f.grid(hg, A, B, false, false, [&](int, int) { return paint(en ? 1 : 2, .35f); }, d > 0);
+            for (int i = 0; i < 3; i++) // vents
+                f.box(toMat3(axisAngle({0, 1, 0}, d * -.35f)), {d * (gx - .085f + i * .024f), gy + .012f - i * .006f, gz + .121f - .060f * std::pow((.100f + i * .024f) / .235f, 2.f)}, {.0075f, .0045f, .003f}, INK, .001f);
             for (auto& q : hg)
                 q.z -= .004f;
             f.grid(hg, A, B, false, false, [&](int, int) { return BLACK; }, d < 0);
@@ -445,6 +602,7 @@ BikeModel buildBike(const Bike& bk) {
                 q.z -= .004f;
             f.grid(g, A, B, false, false, [&](int, int) { return BLACK; }, false);
             f.loft({{perp + .085f, -.018f, .066f * u, .052f * u, E.sharp}, {perp + .124f, -.018f, .060f * u, .046f * u, E.sharp}}, BLACK, 20);
+            f.box({0, .062f * u, perp + .112f}, {.036f * u, .0022f, .003f}, INK, .001f);
             if (era < 3)
                 f.sphere({0, -.018f, perp + .120f}, {.050f * u, .040f * u, .018f}, LAMP, 18, 8);
             else { // two stacked light bars
@@ -459,18 +617,18 @@ BikeModel buildBike(const Bike& bk) {
         }
     }
     // --- engine
+    const bool single = dirt && s.cylinders == 1; // twins keep the general engine
     float ey = tr ? .37f : .39f, et = .455f;
     Vec3 ec = P(0, ey, et);
     Mat eb = two ? CAST : DARKMET;
-    if (dirt)
-        eb.c = {.60f, .60f, .61f};
-    c.loft({{ec.z - .20f, ec.y + .02f, .085f, .070f, 3.2f},
-            {ec.z - .10f, ec.y + .01f, .115f, .105f, 3.2f},
-            {ec.z + .06f, ec.y - .005f, .118f, .108f, 3.2f},
-            {ec.z + .16f, ec.y - .02f, .090f, .080f, 3.2f}},
-           eb, 20);
+    if (!single)
+        c.loft({{ec.z - .20f, ec.y + .02f, .085f, .070f, 3.2f},
+                {ec.z - .10f, ec.y + .01f, .115f, .105f, 3.2f},
+                {ec.z + .06f, ec.y - .005f, .118f, .108f, 3.2f},
+                {ec.z + .16f, ec.y - .02f, .090f, .080f, 3.2f}},
+               eb, 20);
     float cw = s.cylinders >= 3 ? .19f : .145f;
-    for (int k = -1; k <= 1; k += 2) {
+    for (int k = single ? 3 : -1; k <= 1; k += 2) {
         c.cyl(ec + Vec3{k * .10f, -.01f, .06f}, ec + Vec3{k * cw, -.01f, .06f}, .092f, .080f, CAST, 28);
         c.cyl(ec + Vec3{k * cw, -.01f, .06f}, ec + Vec3{k * (cw + .006f), -.01f, .06f}, .070f, .066f,
               k > 0 ? paint(1, .35f) : DARKMET, 28);
@@ -484,33 +642,26 @@ BikeModel buildBike(const Bike& bk) {
     int nc = s.cylinders;
     float tilt = nc >= 3 ? .45f : nc == 2 && ad ? .30f : .14f;
     Vec3 cd{0, std::cos(tilt), std::sin(tilt)};
-    float cwid = nc == 1 ? .062f : nc == 2 ? .110f : nc == 3 ? .155f : .185f, chh = tr ? .20f : nc == 1 ? .27f : .225f;
+    float cwid = nc == 1 ? .062f : nc == 2 ? .110f : nc == 3 ? .155f : .185f, chh = tr ? .20f : single ? .30f : nc == 1 ? .27f : .225f;
     Vec3 cb = ec + Vec3{0, .075f, .055f};
     int fins = two || nc == 1 ? 6 : 4;
-    if (dirt) { // water-cooled: smooth jacket, head with bolts, hose to the radiator, intake with boot
-        c.box(basisZ(cd, {1, 0, 0}), cb + cd * (chh * .30f), {.064f, .070f, chh * .26f}, CAST, .022f);
-        for (int k = -1; k <= 1; k += 2) {
-            for (int q = -1; q <= 1; q += 2)
-                c.cyl(cb + cd * (chh * .96f) + Vec3{k * .042f, 0, q * .040f}, cb + cd * (chh * 1.03f) + Vec3{k * .042f, 0, q * .040f}, .007f, .007f, STEEL, 6);
-            c.tube({cb + cd * (chh * .90f) + Vec3{k * .03f, 0, .05f}, cb + cd * (chh * 1.0f) + Vec3{k * .055f, .02f, .12f}, P(k * .082f, seat - .11f, .70f)}, .0125f, BLACK, 10);
-        }
-        const Vec3 in = cb + cd * (chh * (two ? .22f : .74f)) + Vec3{0, 0, -.06f};
-        c.cyl(in, in + Vec3{0, .012f, -.045f}, .026f, .028f, BLACK, 16);
-        c.cyl(in + Vec3{0, .012f, -.045f}, in + Vec3{0, .024f, -.10f}, .031f, .031f, ALU, 16);
-        c.cyl(in + Vec3{0, .024f, -.10f}, in + Vec3{0, .045f, -.17f}, .030f, .040f, BLACK, 16);
-        // clutch and ignition cover: stepped rings, not a flat lid; skid plate below
-        for (int k = -1; k <= 1; k += 2)
-            for (int q = 0; q < 3; q++)
-                c.cyl(ec + Vec3{k * (.146f + q * .004f), -.01f, .06f}, ec + Vec3{k * (.152f + q * .004f), -.01f, .06f}, .074f - q * .017f, .070f - q * .017f, q == 1 ? DARKMET : BLACK, 32);
-    }
-    for (int i = 0; i < (dirt ? 0 : fins); i++)
+    if (single)
+        dirtEngine(c, ec, cb, cd, chh, two, P(.066f, seat - .105f, .705f), P(.066f, seat - .268f, .728f));
+    else {
+    for (int i = 0; i < fins; i++)
         c.box(basisZ(cd, {1, 0, 0}), cb + cd * (.02f + i * chh * .52f / fins), {.066f, cwid, .0065f}, CAST, .003f);
     c.box(basisZ(cd, {1, 0, 0}), cb + cd * (chh * .28f), {.055f, cwid - .008f, chh * .30f}, eb, .012f);
     c.box(basisZ(cd, {1, 0, 0}), cb + cd * (chh * .76f), {.068f, cwid + .004f, chh * .20f}, two ? CAST : BLACK, .016f);
     c.box(basisZ(cd, {1, 0, 0}), cb + cd * (chh * .98f), {.052f, cwid - .008f, .014f}, paint(two ? 1 : 2, .4f), .012f);
+    }
     // --- exhaust, right side
     Mat pipe = two ? STEEL : TITAN;
-    Vec3 port = cb + cd * (chh * .72f) + Vec3{0, 0, .065f};
+    Vec3 port = cb + cd * (chh * (single ? (two ? .30f : .60f) : .72f)) + Vec3{0, 0, single ? .055f : .065f};
+    if (single) { // flange, held by springs
+        c.cyl(port, port + Vec3{0, -.004f, .016f}, .034f, .032f, CAST, 24);
+        for (int k = -1; k <= 1; k += 2)
+            c.cyl(port + Vec3{k * .031f, 0, .006f}, port + Vec3{k * .030f, -.012f, .055f}, .0042f, .0042f, STEEL, 8);
+    }
     if (two && !tr) {
         const std::vector<Vec3> way{port, port + Vec3{-.01f, -.03f, .09f}, P(-.055f, ey + .02f, .745f), P(-.110f, ey - .10f, .70f), P(-.150f, ey - .085f, .60f),
                                     P(-.158f, ey + .02f, .52f), P(-.150f, ey + .12f, .42f), P(-.138f, seat - .26f, .24f)};
@@ -621,12 +772,12 @@ BikeModel buildBike(const Bike& bk) {
     }
     if (!tr) {
         for (int k = -1; k <= 1; k += dirt ? 2 : 4) {
-            float rx = dirt ? k * .082f : 0;
+            float rx = dirt ? k * .066f : 0;
             Mat rad = BLACK;
             rad.rough = .75f;
             Mat3 rr = toMat3(axisAngle({1, 0, 0}, -.18f));
             Vec3 rc = dirt ? P(rx, seat - .185f, .715f) : P(0, .52f, .735f);
-            Vec3 hh = dirt ? Vec3{.052f, .092f, .016f} : Vec3{.17f, .12f, .016f};
+            Vec3 hh = dirt ? Vec3{.034f, .092f, .016f} : Vec3{.17f, .12f, .016f};
             c.box(rr, rc, hh, ALU, .005f);
             for (int i = 0; i < 9; i++)
                 c.box(rr, rc + rr.y * ((i - 4) * hh.y * .21f) + rr.z * .0165f, {hh.x * .94f, hh.y * .06f, .001f}, rad);
@@ -665,6 +816,17 @@ BikeModel buildBike(const Bike& bk) {
                 {hd.z - .035f, Y(seat + .005f), .052f, .045f, 3.f}},
                tank, 18);
         c.cyl(P(0, seat + .012f, .66f), P(0, seat + .040f, .67f), .030f, .028f, p3, 16);
+        c.loft({{Z(.47f), Y(seat - .115f), .055f, .030f, 3}, {Z(.55f), Y(seat - .135f), .070f, .052f, 3}, {Z(.63f), Y(seat - .125f), .066f, .050f, 3}, {Z(.69f), Y(seat - .090f), .050f, .030f, 3}}, tank, 18);
+        for (int i = 0; i < 10; i++) { // grip of the filler cap
+            const float a = i * PI / 5;
+            c.box(P(std::sin(a) * .029f, seat + .034f, .668f) + Vec3{0, 0, std::cos(a) * .029f}, {.003f, .009f, .003f}, p3, .001f);
+        }
+        c.tube({P(0, seat + .042f, .67f), P(.004f, seat + .085f, .70f), P(.006f, seat + .060f, .77f)}, .0036f, BLACK, 7);
+        // skid plate with drain slots
+        c.loft({{Z(.40f), Y(ey - .150f), .095f, .008f, 5}, {Z(.56f), Y(ey - .152f), .102f, .009f, 5}, {Z(.625f), Y(ey - .128f), .092f, .009f, 5}, {Z(.665f), Y(ey - .075f), .074f, .008f, 5}}, sm ? BLACK : mx ? BLACK : ALU, 16);
+        for (int i = 0; i < 4; i++)
+            for (int k = -1; k <= 1; k += 2)
+                c.box(P(k * .045f, ey - .1625f, .43f + i * .038f), {.022f, .0012f, .006f}, INK, .001f);
         Mat sg = SEATM;
         c.loft(
             {{Z(-.055f), Y(seat + .004f), .060f, .020f, 3},
@@ -688,32 +850,63 @@ BikeModel buildBike(const Bike& bk) {
                 return v;
             };
             const float f0 = .50f + .40f * fz; // front tip
-            panel(c, O({{.49f, -.030f}, {.64f, .004f}, {.77f, -.030f}, {f0, -.120f * d}, {f0 - .035f, -.185f * d}, {.76f, -.235f * d}, {.69f, -.330f * d}, {.645f, -.315f * d}, {.615f, -.200f * d}, {.51f, -.125f}}),
-                  k, wide, .016f, p1);
-            auto over = [&](float z, float y) { return wide(z, y) + .0150f; };
-            panel(c, O({{.60f, -.080f}, {.74f, -.090f}, {f0 - .05f, -.150f * d}, {.76f, -.185f * d}, {.69f, -.200f * d}}), k, over, .0035f, p2);
-            panel(c, O({{.63f, -.045f}, {.76f, -.062f}, {f0 - .06f, -.118f * d}, {.73f, -.082f}}), k, over, .0035f, p3);
-            // side panel and airbox cover
-            panel(c, O({{-.06f, -.012f + E.tail}, {.10f, -.045f}, {.30f, -.060f}, {.535f, -.070f}, {.540f, -.135f}, {.43f, -.262f}, {.30f, -.300f}, {.19f, -.235f}, {.04f, -.105f}}),
-                  k, wide, .012f, p1);
-            panel(c, O({{.06f, -.070f}, {.20f, -.078f}, {.33f, -.090f}, {.31f, -.215f}, {.24f, -.225f}, {.13f, -.150f}}), k,
-                  [&](float z, float y) { return wide(z, y) + .0105f; }, .003f, p3);
-            panel(c, O({{.355f, -.100f}, {.445f, -.105f}, {.430f, -.165f}, {.375f, -.255f}, {.345f, -.245f}}), k,
-                  [&](float z, float y) { return wide(z, y) + .0105f; }, .003f, p2);
-            // frame guard, louvres in front of the radiator, bolts
-            panel(c, O({{.36f, -.330f}, {.44f, -.300f}, {.475f, -.420f}, {.43f, -.560f}, {.36f, -.540f}}), k, [&](float, float) { return .104f; }, .008f, BLACK);
+            const Mat dk = BLACK;
+            auto lay = [](const PanelX& s0, float up) { // a sticker: follows the part below
+                return [s0, up](float z, float y) { return s0(z, y) + up; };
+            };
+            auto screw = [&](const PanelX& s0, float t, float y) { // countersunk bolt in a collar
+                const float X = s0(Z(t), Y(seat + y));
+                c.cyl(P(k * (X - .001f), seat + y, t), P(k * (X + .0022f), seat + y, t), .0092f, .0080f, dk, 14);
+                c.cyl(P(k * (X + .0022f), seat + y, t), P(k * (X + .0042f), seat + y, t), .0052f, .0045f, STEEL, 6);
+            };
+            auto slot = [&](const PanelX& s0, float t, float y, float len, float lean) { // moulded louvre: dark gap under a raised lip
+                const float X = s0(Z(t), Y(seat + y));
+                const Mat3 m = toMat3(axisAngle({1, 0, 0}, lean));
+                c.box(m, P(k * (X + .0004f), seat + y, t), {.0030f, .0042f, len}, INK, .001f);
+                c.box(m, P(k * (X + .0030f), seat + y + .0052f, t), {.0026f, .0020f, len * .96f}, MATTE, .0012f);
+            };
+            // inner support and radiator guard: closes the view behind the shroud
+            panel(c, O({{.60f, -.090f}, {.74f, -.085f}, {.785f, -.150f}, {.770f, -.262f}, {.735f, -.300f}, {.690f, -.285f}, {.640f, -.200f}}), k,
+                  [&](float, float) { return .104f * w; }, .006f, dk);
+            for (int i = 0; i < 6; i++) // slats in front of the radiator
+                c.box(toMat3(axisAngle({1, 0, 0}, .35f)), P(k * .066f, seat - .105f - i * .031f, .748f), {.036f, .0026f, .011f}, dk, .0015f);
+            for (int q = -1; q <= 1; q += 2)
+                c.box(toMat3(axisAngle({1, 0, 0}, -.18f)), P(k * (.066f + q * .037f), seat - .183f, .745f), {.0035f, .098f, .012f}, dk, .002f);
+            // shroud: one large part with a second, lower blade
+            const PanelX sh = panel(c, O({{.485f, -.022f}, {.60f, .000f}, {.72f, -.004f}, {.80f, -.040f}, {f0, -.112f * d}, {f0 - .028f, -.168f * d}, {.79f, -.212f * d}, {.70f, -.262f * d}, {.640f, -.255f * d}, {.600f, -.175f * d}, {.50f, -.118f}}),
+                                    k, wide, .018f, p1);
+            panel(c, O({{.655f, -.235f * d}, {.735f, -.225f * d}, {.800f, -.196f * d}, {.765f, -.268f * d}, {.715f, -.335f * d}, {.672f, -.330f * d}}), k,
+                  [&](float z, float y) { return wide(z, y) - .004f; }, .012f, p1);
+            panel(c, O({{.585f, -.070f}, {.70f, -.072f}, {.80f, -.100f * d}, {f0 - .045f, -.140f * d}, {.78f, -.170f * d}, {.69f, -.190f * d}, {.635f, -.170f * d}}), k, lay(sh, .0014f), .0004f, p2);
+            panel(c, O({{.60f, -.040f}, {.71f, -.042f}, {.80f, -.074f}, {f0 - .070f, -.108f * d}, {.77f, -.094f}, {.69f, -.062f}}), k, lay(sh, .0018f), .0004f, p3);
+            screw(sh, .665f, -.022f);
+            screw(sh, .690f, -.232f * d);
+            screw(sh, .515f, -.075f);
+            // side panel with the air box behind it
+            const PanelX sp = panel(c, O({{-.055f, -.014f + E.tail}, {.08f, -.040f}, {.22f, -.058f}, {.38f, -.066f}, {.525f, -.064f}, {.548f, -.118f}, {.500f, -.190f}, {.420f, -.268f}, {.300f, -.300f}, {.195f, -.240f}, {.060f, -.115f}}),
+                                    k, wide, .014f, p1);
+            panel(c, O({{.055f, -.066f}, {.16f, -.074f}, {.30f, -.084f}, {.325f, -.120f}, {.300f, -.205f}, {.240f, -.222f}, {.140f, -.150f}}), k, lay(sp, .0014f), .0004f, p3);
+            panel(c, O({{.345f, -.090f}, {.470f, -.088f}, {.505f, -.118f}, {.440f, -.190f}, {.385f, -.245f}, {.330f, -.262f}, {.325f, -.215f}, {.350f, -.140f}}), k, lay(sp, .0014f), .0004f, p2);
             for (int i = 0; i < 4; i++)
-                c.box(toMat3(axisAngle({1, 0, 0}, -.18f)), P(k * .084f, seat - .115f - i * .042f, .748f), {.046f, .004f, .012f}, BLACK, .002f);
-            for (auto& q : {PanelPt{.67f, -.030f}, PanelPt{.67f, -.285f}, PanelPt{.44f, -.090f}})
-                c.sphere(P(k * (wide(Z(q.z), 0) + .013f), seat + q.y * (q.y < -.2f ? d : 1), q.z), {.004f, .007f, .007f}, STEEL, 8, 5);
+                slot(sp, .405f - i * .008f, -.125f - i * .024f, .026f - i * .003f, .0f);
+            screw(sp, .475f, -.076f);
+            screw(sp, .318f, -.278f);
+            screw(sp, .070f, -.054f);
+            // frame guard: rubber-studded plate along the spar, where the boot grips
+            const PanelX fg = panel(c, O({{.385f, -.335f}, {.425f, -.320f}, {.432f, -.420f}, {.415f, -.530f}, {.375f, -.560f}, {.345f, -.520f}, {.372f, -.430f}}), k, [](float, float) { return .106f; }, .008f, dk);
+            for (int i = 0; i < 7; i++)
+                for (int j = 0; j < 2; j++) {
+                    const float t = .392f + j * .018f - (i > 4 ? (i - 4) * .008f : 0), y = -.355f - i * .025f;
+                    c.sphere(P(k * fg(Z(t), Y(seat + y)), seat + y, t), {.0022f, .0042f, .0042f}, MATTE, 6, 4);
+                }
             Mat3 nb;
             nb.x = {0, 0, k > 0 ? -1.f : 1.f};
             nb.y = {0, 1, 0};
             nb.z = {(float)k, 0, 0};
             if (mx || sm)
-                c.digits(s.number, nb, P(k * (wide(Z(.2f), 0) + .0165f), seat - .135f, .215f), .085f, INK);
+                c.digits(s.number, nb, P(k * (sp(Z(.215f), Y(seat - .135f)) + .0060f), seat - .135f, .215f), .085f, INK);
             else if (const size_t nd = s.family.find_first_not_of("0123456789"); nd >= 2 && nd <= 4) // capacity class from the model name
-                c.digits(s.family.substr(0, nd), nb, P(k * (wide(Z(.2f), 0) + .0165f), seat - .125f, .225f), .058f, INK);
+                c.digits(s.family.substr(0, nd), nb, P(k * (sp(Z(.225f), Y(seat - .125f)) + .0060f), seat - .125f, .225f), .056f, INK);
         }
         if (en) { // side stand, folded up; plate holder and indicators under the tail
             c.tube({P(.105f, .335f, .36f), P(.135f, .355f, .20f), P(.150f, .345f, .08f)}, .010f, ALU, 8);
@@ -735,9 +928,6 @@ BikeModel buildBike(const Bike& bk) {
             c.loft({{Z(-.196f), Y(seat + .020f + E.tail), .030f, .014f, 3}, {Z(-.10f), Y(seat - .004f + E.tail * .6f), .044f, .020f, 3}}, BLACK, 14);
             c.box(P(0, seat + .020f + E.tail, -.198f), {.026f, .009f, .006f}, TAILL, .004f);
         }
-        for (int k = -1; k <= 1; k += 2)
-            c.loft({{Z(.42f), Y(ey - .13f), .055f, .012f, 3, k * .045f}, {Z(.62f), Y(ey - .10f), .050f, .012f, 3, k * .04f}},
-                   sm ? BLACK : p2, 10);
         o.seat = P(0, seat, .30f);
         o.torsoLean = .28f;
     } else if (sb) {
