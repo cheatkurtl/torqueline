@@ -12,12 +12,11 @@
 #include <thread>
 #include <vector>
 #include "core/util.h"
+#include "net.h"
 #include "update.h"
 #ifdef _WIN32
 #include <windows.h>
 #include <shellapi.h>
-#include <winhttp.h>
-#define PLAT "-windows-x64.zip"
 #define EXE ".exe"
 #else
 #include <X11/Xlib.h>
@@ -30,13 +29,10 @@
 #include <sys/stat.h>
 #include <sys/wait.h>
 #include <unistd.h>
-#define PLAT "-linux-x64.tar.gz"
 #define EXE ""
 #endif
 using namespace tl;
 using Args = std::vector<std::string>;
-
-static const char* URL = "https://github.com/cheatkurtl/torqueline/releases";
 
 struct Shared {
     std::mutex m;
@@ -59,94 +55,8 @@ struct Shared {
 
 static Shared S;
 
-static std::string baseUrl() { // tests use a server on this machine; nothing else can be configured
-    const char* e = getenv("TORQUELINE_UPDATE_URL");
-    return e && !strncmp(e, "http://127.0.0.1:", 17) ? e : URL;
-}
-
 // ------------------------------------------------------------------------------------------------ system
 #ifdef _WIN32
-static std::wstring W(const std::string& s) {
-    int n = MultiByteToWideChar(CP_UTF8, 0, s.data(), (int)s.size(), nullptr, 0);
-    std::wstring w(n, 0);
-    MultiByteToWideChar(CP_UTF8, 0, s.data(), (int)s.size(), &w[0], n);
-    return w;
-}
-
-static std::string N(const wchar_t* w) {
-    int n = WideCharToMultiByte(CP_UTF8, 0, w, -1, nullptr, 0, nullptr, nullptr);
-    std::string s(n > 0 ? n - 1 : 0, 0);
-    if (n > 1)
-        WideCharToMultiByte(CP_UTF8, 0, w, -1, &s[0], n, nullptr, nullptr);
-    return s;
-}
-
-static bool httpGet(const std::string& url, std::string& out, size_t maxSize, bool show) {
-    std::wstring u = W(url);
-    wchar_t host[256], path[2048];
-    URL_COMPONENTS c{};
-    c.dwStructSize = sizeof c;
-    c.lpszHostName = host;
-    c.dwHostNameLength = 256;
-    c.lpszUrlPath = path;
-    c.dwUrlPathLength = 2048;
-    if (!WinHttpCrackUrl(u.c_str(), 0, 0, &c))
-        return false;
-    HINTERNET s = WinHttpOpen(L"Torqueline-Launcher", WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, nullptr, nullptr, 0);
-    if (!s)
-        s = WinHttpOpen(L"Torqueline-Launcher", WINHTTP_ACCESS_TYPE_DEFAULT_PROXY, nullptr, nullptr, 0);
-    HINTERNET h = nullptr, r = nullptr;
-    bool ok = false;
-    out.clear();
-    if (s) {
-        WinHttpSetTimeouts(s, 4000, 4000, 5000, show ? 20000 : 6000);
-        h = WinHttpConnect(s, host, c.nPort, 0);
-    }
-    if (h)
-        r = WinHttpOpenRequest(h, L"GET", path, nullptr, nullptr, nullptr,
-                               c.nScheme == INTERNET_SCHEME_HTTPS ? WINHTTP_FLAG_SECURE : 0);
-    if (r && WinHttpSendRequest(r, nullptr, 0, nullptr, 0, 0, 0) && WinHttpReceiveResponse(r, nullptr)) {
-        DWORD code = 0, n = sizeof code, len = 0, ln = sizeof len;
-        WinHttpQueryHeaders(r, WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER, nullptr, &code, &n, nullptr);
-        WinHttpQueryHeaders(r, WINHTTP_QUERY_CONTENT_LENGTH | WINHTTP_QUERY_FLAG_NUMBER, nullptr, &len, &ln, nullptr);
-        ok = code == 200;
-        char buf[32768];
-        while (ok) {
-            DWORD got = 0;
-            if (S.stop || !WinHttpReadData(r, buf, sizeof buf, &got) || out.size() + got > maxSize)
-                ok = false;
-            if (!ok || !got)
-                break;
-            out.append(buf, got);
-            if (show)
-                S.progress((double)out.size(), len);
-        }
-        ok = ok && (!len || out.size() == len);
-        logf("GET %s: %lu, %u bytes%s", url.c_str(), code, (unsigned)out.size(), ok ? "" : " (failed)");
-    } else
-        logf("GET %s: error %lu", url.c_str(), GetLastError());
-    for (HINTERNET x : {r, h, s})
-        if (x)
-            WinHttpCloseHandle(x);
-    return ok;
-}
-
-static std::wstring quote(const std::string& s) {
-    std::wstring o = L"\"";
-    int bs = 0;
-    for (wchar_t c : W(s)) {
-        if (c == L'\\') {
-            bs++;
-            continue;
-        }
-        o.append(c == L'"' ? bs * 2 + 1 : bs, L'\\');
-        bs = 0;
-        o += c;
-    }
-    o.append(bs * 2, L'\\');
-    return o + L"\"";
-}
-
 static std::string versionOf(const std::string& exe) {
     SECURITY_ATTRIBUTES sa{sizeof sa, nullptr, TRUE};
     HANDLE rd, wr;
@@ -208,104 +118,6 @@ static int startGame(const std::string& exe, const Args& args) {
     return 0;
 }
 #else
-// argv goes straight to the program, no shell involved. out == nullptr: discard.
-static int runProgram(const Args& a, std::string* out, const std::function<bool()>& tick, int timeoutMs) {
-    int fd[2];
-    if (pipe2(fd, O_CLOEXEC))
-        return -1;
-    std::vector<char*> v;
-    for (auto& s : a)
-        v.push_back((char*)s.c_str());
-    v.push_back(nullptr);
-    pid_t p = fork();
-    if (p < 0) {
-        close(fd[0]);
-        close(fd[1]);
-        return -1;
-    }
-    if (!p) {
-        int n = open("/dev/null", O_RDWR);
-        dup2(n, 0);
-        dup2(fd[1], 1);
-        dup2(n, 2);
-        execvp(v[0], v.data());
-        _exit(127);
-    }
-    close(fd[1]);
-    int st = 0, waited = 0;
-    bool killed = false;
-    while (waitpid(p, &st, WNOHANG) == 0) {
-        usleep(20000);
-        waited += 20;
-        if (!killed && (waited > timeoutMs || (tick && !tick()))) {
-            kill(p, SIGKILL);
-            killed = true;
-        }
-    }
-    if (out) {
-        char b[512];
-        ssize_t n = read(fd[0], b, sizeof b);
-        out->assign(b, n > 0 ? n : 0);
-    }
-    close(fd[0]);
-    return !killed && WIFEXITED(st) ? WEXITSTATUS(st) : -1;
-}
-
-static bool httpGet(const std::string& url, std::string& out, size_t maxSize, bool show) {
-    const char* tmp = getenv("TMPDIR");
-    std::string t = std::string(tmp && *tmp ? tmp : "/tmp") + "/torqueline-XXXXXX";
-    int fd = mkstemp(&t[0]); // private file, name not guessable
-    if (fd < 0)
-        return false;
-    close(fd);
-    const bool local = !url.compare(0, 7, "http://");
-    std::string proto = local ? "=http" : "=https";
-    auto tick = [&] {
-        struct stat st;
-        if (stat(t.c_str(), &st))
-            return !S.stop;
-        if (show && st.st_size > 0)
-            S.say("Lade Update ... " + std::to_string(st.st_size / 1024) + " KB");
-        return !S.stop && (size_t)st.st_size <= maxSize;
-    };
-    int limit = show ? 1800 : 10;
-    int rc = runProgram({"curl",
-                         "-q",
-                         "-fsSL",
-                         "--proto",
-                         proto,
-                         "--proto-redir",
-                         proto,
-                         "--max-redirs",
-                         "5",
-                         "--connect-timeout",
-                         "5",
-                         "--speed-limit",
-                         "500",
-                         "--speed-time",
-                         "20",
-                         "-m",
-                         std::to_string(limit),
-                         "-A",
-                         "Torqueline-Launcher",
-                         "-o",
-                         t,
-                         "--",
-                         url},
-                        nullptr, tick, limit * 1000 + 2000);
-    if (rc == 127) { // no curl on this system
-        Args a{"wget", "-q", "-T", show ? "20" : "6", "-t", "1", "-U", "Torqueline-Launcher", "-O", t};
-        if (!local)
-            a.push_back("--https-only");
-        a.push_back(url);
-        rc = runProgram(a, nullptr, tick, limit * 1000 + 2000);
-    }
-    bool ok = rc == 0 && readFile(t, out) && out.size() <= maxSize;
-    unlink(t.c_str());
-    logf("GET %s: exit %d, %zu bytes", url.c_str(), rc, out.size());
-    return ok;
-}
-
 static std::string versionOf(const std::string& exe) {
     std::string out;
     if (runProgram({exe, "--version"}, &out, nullptr, 30000) != 0)
@@ -331,6 +143,22 @@ static int startGame(const std::string& exe, const Args& args) {
 }
 #endif
 
+// "Apps & Features" shows the version the installer wrote: keep it true after an update.
+static void noteVersion(const std::string& dir, const std::string& v) {
+#ifdef _WIN32
+    const wchar_t* key = L"Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\Torqueline";
+    wchar_t b[2048];
+    DWORD n = sizeof b;
+    std::wstring d = W(dir), nv = W(v);
+    std::replace(d.begin(), d.end(), L'/', L'\\');
+    if (!v.empty() && RegGetValueW(HKEY_CURRENT_USER, key, L"InstallLocation", RRF_RT_REG_SZ, nullptr, b, &n) == ERROR_SUCCESS && !_wcsicmp(b, d.c_str()))
+        RegSetKeyValueW(HKEY_CURRENT_USER, key, L"DisplayVersion", REG_SZ, nv.c_str(), (DWORD)((nv.size() + 1) * 2));
+#else
+    (void)dir;
+    (void)v;
+#endif
+}
+
 // ------------------------------------------------------------------------------------------------ worker
 static UpdateResult gResult = UpdateResult::UpToDate;
 
@@ -339,7 +167,7 @@ static void work(std::string dir, bool update) {
         for (int i = 0; i < ms && !S.stop; i += 20)
             std::this_thread::sleep_for(std::chrono::milliseconds(20));
     };
-    UpdateJob j{dir, baseUrl(), TL_VERSION, PLAT, "torqueline" EXE, "torqueline-launcher" EXE};
+    UpdateJob j{dir, releaseUrl(), TL_VERSION, packageSuffix(), "torqueline" EXE, "torqueline-launcher" EXE};
     std::string err;
     const bool managed = fileExists(dir + "/data/shaders/common.glsl") && fileExists(dir + "/" + j.game); // not a build folder
     if (managed && !lockDir(dir + "/.update.lock")) {
@@ -357,7 +185,18 @@ static void work(std::string dir, bool update) {
         nap(4000);
     } else if (update && managed) {
         UpdateHooks h;
-        h.get = httpGet;
+        h.get = [](const std::string& url, std::string& out, size_t max, bool show) {
+            NetHooks n;
+            n.stop = [] { return S.stop.load(); };
+            if (show)
+                n.progress = [](double got, double total) {
+                    if (total > 0)
+                        S.progress(got, total);
+                    else
+                        S.say("Lade Update ... " + std::to_string((long long)got / 1024) + " KB");
+                };
+            return httpGet(url, out, max, n);
+        };
         h.versionOf = versionOf;
         h.status = [](const std::string& t) {
             S.say(t);
@@ -376,8 +215,10 @@ static void work(std::string dir, bool update) {
             S.say("Update verfügbar, aber der Spielordner ist schreibgeschützt");
         else if (gResult == UpdateResult::GameRunning)
             S.say("Update verfügbar, aber das Spiel läuft noch");
-        else if (gResult == UpdateResult::Updated)
+        else if (gResult == UpdateResult::Updated) {
             S.say("Aktualisiert", 1);
+            noteVersion(dir, versionOf(dir + "/" + j.game));
+        }
         if (gResult == UpdateResult::Failed || gResult == UpdateResult::NotWritable || gResult == UpdateResult::GameRunning)
             nap(3500);
         else if (gResult == UpdateResult::Updated)
@@ -654,19 +495,26 @@ int main(int argc, char** argv) {
         printf("Torqueline Launcher %s\n", TL_VERSION);
         return 0;
     }
-    const bool noUpdate = take("--no-update"), only = take("--update-only"); // everything else is passed on to the game
+    const bool noUpdate = take("--no-update"), now = take("--update-now"), only = take("--update-only"); // everything else is passed on to the game
     makeDirs(userDir());
     logInit(userDir() + "/launcher.log");
     logf("Torqueline Launcher %s", TL_VERSION);
+    { // started by the running game: give it time to close
+        auto i = std::find(args.begin(), args.end(), "--wait");
+        if (i != args.end() && i + 1 != args.end()) {
+            waitForProcess(atol((i + 1)->c_str()), 20000);
+            args.erase(i, i + 2);
+        }
+    }
     Ini cfg;
     cfg.load(userDir() + "/config.ini");
     const std::string dir = exeDir(), game = dir + "/torqueline" EXE;
-    std::thread t(work, dir, !noUpdate && cfg.flag("update.auto", true));
+    std::thread t(work, dir, now || (!noUpdate && cfg.flag("update.auto", true)));
     bool play = true;
     if (only)
         t.join();
     else {
-        play = window(true);
+        play = window(!now);
         for (int i = 0; i < 25 && !S.done; i++) // skipped: let a running download clean up after itself
             std::this_thread::sleep_for(std::chrono::milliseconds(20));
         if (S.done)

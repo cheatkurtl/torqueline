@@ -1,4 +1,5 @@
 #include "app.h"
+#include "launcher/net.h"
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -263,7 +264,7 @@ void App::applyPaint(BikeSpec& b) {
     if (k == 0) { // own scheme per capacity class, so the classes can be told apart from afar
         static const int own[] = {6, 2, 1, 5, 3, 7};
         const float c = b.displacement;
-        k = own[c < 140 ? 0 : c < 210 ? 1 : c < 270 ? 2 : c < 360 ? 3 : c < 460 ? 4 : 5];
+        k = b.category == Category::Enduro ? 4 : own[c < 140 ? 0 : c < 210 ? 1 : c < 270 ? 2 : c < 360 ? 3 : c < 460 ? 4 : 5];
     }
     b.color = kPaint[k].c[0];
     b.color2 = kPaint[k].c[1];
@@ -1181,6 +1182,34 @@ void App::frame(float dt) {
     }
 }
 
+static const char* const LAUNCHER =
+#ifdef _WIN32
+    "/torqueline-launcher.exe";
+#else
+    "/torqueline-launcher";
+#endif
+
+// Asks the release page in the background; the main menu shows the answer when it arrives. Nothing is sent but the request itself.
+void App::lookForUpdate() {
+    if (cl_.screen == "update")
+        newVersion_ = "9.9.9"; // for screenshots
+    const std::string dir = exeDir();
+    if (!cfg_.autoUpdate || (cl_.hidden && !cl_.acceptUpdate) || cl_.smoke || cl_.bench > 0 || !fileExists(dir + "/data/shaders/common.glsl") || !fileExists(dir + LAUNCHER))
+        return;
+    std::thread([n = news_, dir] {
+        std::string v = newerVersion(dir);
+        std::lock_guard<std::mutex> l(n->m);
+        n->version = v;
+    }).detach();
+}
+
+void App::installUpdate() { // the launcher waits for this process to end, swaps the files and starts the new version
+    if (startDetached(exeDir() + LAUNCHER, {"--update-now", "--wait", std::to_string(ownPid())}))
+        quit_ = true;
+    else
+        say("Der Updater lässt sich nicht starten", pal::acc);
+}
+
 int App::run(const CmdLine& c) {
     cl_ = c;
     if (!boot()) {
@@ -1188,6 +1217,7 @@ int App::run(const CmdLine& c) {
         return quit_ ? 0 : 1;
     }
     toMenu();
+    lookForUpdate();
     if (cl_.smoke) {
         smoke();
         int e = (int)glGetError();
@@ -1218,7 +1248,7 @@ int App::run(const CmdLine& c) {
             {"events", Scr::Events}, {"garage", Scr::Garage},     {"setup", Scr::Setup}, {"settings", Scr::Settings},
             {"gfx", Scr::Gfx},       {"controls", Scr::Controls}, {"map", Scr::Map},     {"replays", Scr::Replays},
             {"help", Scr::Help},     {"assist", Scr::Assist},     {"tele", Scr::Tele},   {"pause", Scr::Pause},
-            {"view", Scr::View}};
+            {"view", Scr::View},      {"update", Scr::Update}};
         for (auto& e : m)
             if (cl_.screen == e.first)
                 go(e.second);

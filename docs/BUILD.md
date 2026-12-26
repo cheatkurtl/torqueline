@@ -17,7 +17,7 @@ Weitere Bibliotheken braucht das Projekt nicht.
 |---|---|---|
 | Bauen | `scripts\build.ps1` | `scripts/build.sh` |
 | Mit Tests | `scripts\build.ps1 -Test` | `scripts/build.sh --test` |
-| Paket nach `dist/` | `scripts\build.ps1 -Package` | `scripts/build.sh --package` |
+| Paket (Windows: auch Installer) nach `dist/` | `scripts\build.ps1 -Package` | `scripts/build.sh --package` |
 | Debug | `scripts\build.ps1 -Config Debug` | `scripts/build.sh --debug` |
 | Adress- und UB-Sanitizer | – | `scripts/build.sh --asan` |
 

@@ -1,6 +1,8 @@
 # Updates
 
-`torqueline-launcher` liegt neben dem Spiel. Weitere Startoptionen gibt er an das Spiel weiter. Wer `torqueline` direkt startet, spielt ohne Update-Suche.
+Das Spiel fragt beim Öffnen nach, ob es eine neue Version gibt, und zeigt dann „Neues Update verfügbar“ mit „Jetzt installieren“ und „Später“. Bei „Jetzt installieren“ beendet es sich, `torqueline-launcher` tauscht die Dateien aus und startet die neue Version.
+
+Wer `torqueline-launcher` selbst startet, bekommt neue Versionen ohne Nachfrage vor dem Spiel. Weitere Startoptionen gibt er an das Spiel weiter. Die Verknüpfungen des Installers starten ihn mit `--no-update`: Er repariert dann nur ein unterbrochenes Update, gefragt wird im Spiel.
 
 ## Ablauf
 
@@ -21,7 +23,9 @@ Die vorige Version liegt bis zum nächsten Update in `.update/old`.
 
 - Im Spiel in den Einstellungen unter „Ansicht und Spiel“: „Automatische Updates“. Einmalig: `--no-update`.
 - Protokoll: `launcher.log` im Benutzerordner (`%APPDATA%\Torqueline`, `~/.local/share/torqueline`).
-- Der Spielordner muss beschreibbar sein, also nicht unter `C:\Program Files` entpacken.
+- Der Spielordner muss beschreibbar sein, also nicht `C:\Program Files`. Der Installer nimmt `%LOCALAPPDATA%\Programs\Torqueline`.
+- Der Installer lässt sich auch ohne Fenster nutzen: `Torqueline-Setup.exe /S /D=<Ordner>`, entfernen mit `uninstall.exe /S`. Protokoll: `%TEMP%\torqueline-setup.log`.
+- Das ZIP im Release ist das Paket, das die Updates laden. Zum Installieren braucht man es nicht.
 - Linux braucht `curl` oder `wget`.
 
 Der Launcher überträgt keine persönlichen Daten. GitHub sieht wie bei jedem Download die IP-Adresse.

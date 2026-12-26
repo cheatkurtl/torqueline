@@ -1,4 +1,5 @@
 // Updater: hashes, archives, versions, and the file swap with a power cut after every single step.
+#include <atomic>
 #include <cstdio>
 #include <chrono>
 #include <filesystem>
@@ -226,14 +227,17 @@ int main() {
     for (int ms : {700, 5000}) { // a virus scanner lets go again, a running game does not
         put(d, before);
         FILE* f = _wfsopen((d / "torqueline.exe").c_str(), L"rb", _SH_DENYWR);
+        std::atomic<bool> over{false};
         std::thread t([&] {
-            std::this_thread::sleep_for(std::chrono::milliseconds(ms));
+            for (int i = 0; ms < 1000 ? i < ms / 10 : !over; i++) // the "game" runs until the launcher has given up
+                std::this_thread::sleep_for(std::chrono::milliseconds(10));
             fclose(f);
         });
         UpdateResult q = runUpdate(J, H, err);
+        over = true;
+        t.join();
         CHECK(q == (ms < 1000 ? UpdateResult::Updated : UpdateResult::GameRunning), "%d ms: result %d", ms, (int)q);
         CHECK(tree(d) == (ms < 1000 ? after : before), "%d ms", ms);
-        t.join();
     }
 #endif
     fs::remove_all(d);

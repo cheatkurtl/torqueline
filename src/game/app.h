@@ -1,5 +1,6 @@
 // The game client: main loop, screens, HUD, input mapping, sound and replay playback on top of Session.
 #pragma once
+#include <mutex>
 #include <deque>
 #include <functional>
 #include <memory>
@@ -15,7 +16,7 @@ struct CmdLine {
     std::string shot, event, bike, screen, replay;
     int cam = -1, quality = -1, weather = -1, w = 0, h = 0;
     float tod = -1, at = 6, bench = 0, azimuth = 1000, dist = 0;
-    bool hidden = false, ai = false, mute = false, smoke = false, nohud = false, fullscreen = false;
+    bool hidden = false, ai = false, mute = false, smoke = false, nohud = false, acceptUpdate = false, fullscreen = false;
 };
 enum class Scr {
     Main,
@@ -36,7 +37,8 @@ enum class Scr {
     Replays,
     Replay,
     Tele,
-    Help
+    Help,
+    Update
 };
 
 struct Item {
@@ -124,6 +126,9 @@ class App {
     void replayBar(float dt);
     void teleScreen();
     void help();
+    void updateScreen();
+    void lookForUpdate();
+    void installUpdate();
     void bikeCard(float x, float y, float w);
     void header(const std::string& t, const std::string& s);
     std::string speedStr(float ms) const;
@@ -153,6 +158,13 @@ class App {
     Scr scr_ = Scr::Main;
     std::map<int, int> sel_;
     int bw_ = 1280, bh_ = 720;
+    struct News { // filled by a background thread that may outlive the app
+        std::mutex m;
+        std::string version;
+    };
+    std::shared_ptr<News> news_ = std::make_shared<News>();
+    std::string newVersion_;
+    bool asked_ = false;
     bool quit_ = false, audioOn_ = false;
     bool skipDraw_ = false;
     int autoN_ = 0;

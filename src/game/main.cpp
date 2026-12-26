@@ -48,6 +48,8 @@ int main(int argc, char** argv) {
             c.hidden = true;
         else if (a == "--trick")
             c.trick = atoi(val(i));
+        else if (a == "--accept-update") // tests: answer the update question with yes
+            c.acceptUpdate = true;
         else if (a == "--ai")
             c.ai = true;
         else if (a == "--mute")

@@ -10,6 +10,11 @@ if ($Package) {
     Push-Location build
     try { Invoke-Step cpack @("-C", $Config, "-B", "../dist") } finally { Pop-Location }
     if (Test-Path dist\_CPack_Packages) { Remove-Item -Recurse -Force dist\_CPack_Packages }
+    foreach ($zip in Get-ChildItem dist -Filter "torqueline-*-windows-x64.zip") { # installer = small program + package
+        $out = $zip.FullName -replace '\.zip$', '-setup.exe'
+        $p = Start-Process -FilePath "build\$Config\torqueline-setup.exe" -ArgumentList "--pack", "`"$($zip.FullName)`"", "`"$out`"" -Wait -PassThru
+        if ($p.ExitCode -ne 0) { throw "installer not built" }
+    }
     Get-ChildItem dist
 }
 Write-Host "Fertig: build\$Config\torqueline.exe"

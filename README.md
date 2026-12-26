@@ -2,7 +2,7 @@
 
 Open-World-Motorradsimulation für Windows und Linux. Eigene C++17-Engine ohne Fremdbibliotheken: Alles, vom Reifenmodell über die Landschaft bis zum Motorklang, entsteht zur Laufzeit aus Code.
 
-**[Neueste Version herunterladen](https://github.com/cheatkurtl/torqueline/releases/latest)** (Windows x64 und Linux x64)
+**[Installer für Windows herunterladen](https://github.com/cheatkurtl/torqueline/releases/latest/download/Torqueline-Setup.exe)** · [Alle Dateien, auch Linux](https://github.com/cheatkurtl/torqueline/releases/latest)
 
 ![Rennen auf dem Ringkurs Falkenau](docs/images/ring.jpg)
 
@@ -10,12 +10,14 @@ Open-World-Motorradsimulation für Windows und Linux. Eigene C++17-Engine ohne F
 |---|---|
 | ![Enduro](docs/images/enduro.jpg) | ![Regen auf der Passstraße](docs/images/pass.jpg) |
 | ![Motocross](docs/images/mx.jpg) | ![Garage](docs/images/garage.jpg) |
+| ![Hafenstadt Sundhafen](docs/images/stadt.jpg) | |
 
 ## Was drin ist
 
-- **16 Motorräder in 8 Klassen:** Motocross, Enduro, Supermoto, Superbike, Naked, Adventure, Trial und Stunt. Alle Marken sind erfunden. Daten und Lackierungen liegen als Textdateien vor und lassen sich über [Mod-Pakete](docs/MODDING.md) ändern oder ergänzen.
+- **17 eigene Motorräder in 8 Klassen und ein Katalog mit über 1600 Modelljahren von 17 Marken**, darunter die KTM EXC von 2000 bis 2026. Namen und Baujahre im Katalog sind echt, fehlende technische Daten geschätzt (im Spiel gekennzeichnet). Form und Dekor sind eigene Entwürfe ohne Logos. Daten und Lackierungen liegen als Textdateien vor und lassen sich über [Mod-Pakete](docs/MODDING.md) ändern oder ergänzen.
 - **Fahrphysik mit 1000 Hz:** Kombinierter Reifenschlupf, Federung mit Zug- und Druckstufe, Kettenzug, Kreiselkräfte, Kupplung, Schaltvorgang, Fahrergewicht. Wheelie, Stoppie, Drift, Highsider und Lenkerschlagen folgen aus dem Modell und sind keine Skripte.
-- **Offene Welt, 8 × 8 km:** Rundkurs, Motocross-Strecke, Supermoto-Arena, Stuntpark, Passstraße, Trails, Steinbruch und rund 475.000 Bäume. Tageszeit und Wetter sind frei wählbar, Nässe kostet Grip.
+- **Offene Welt, 8 × 8 km:** Rundkurs, Motocross-Strecke, Supermoto-Arena, Stuntpark, Passstraße, Trails, Steinbruch, die Hafenstadt Sundhafen und rund 475.000 Bäume. Tageszeit und Wetter sind frei wählbar, Nässe kostet Grip.
+- **Tricks:** Wheelie und Stoppie auf Knopfdruck, Körpertricks, Flips und Kombos mit Punkten.
 - **12 Events:** Rennen gegen KI, Zeitfahren mit Geisterfahrer, Trial-Sektionen und Stunt-Show, jeweils mit Medaillen.
 - **Synthetischer Klang:** Motoren aus Zündfolge, Auspuffresonanz und Ansauggeräusch, dazu Reifen, Wind, Kette, Regen und Umgebung in 3D.
 - **Werkzeuge:** Replay mit freier Kamera, Telemetrie mit CSV-Export und UDP-Ausgabe, Fahrwerks-Setup je Motorrad, eingebauter Profiler (F3).
@@ -24,10 +26,10 @@ Open-World-Motorradsimulation für Windows und Linux. Eigene C++17-Engine ohne F
 
 Fertige Pakete stehen unter [Releases](https://github.com/cheatkurtl/torqueline/releases/latest), Entwicklungsstände unter [Actions](https://github.com/cheatkurtl/torqueline/actions).
 
-- **Windows 10/11 x64:** ZIP entpacken, `torqueline-launcher.exe` starten.
+- **Windows 10/11 x64:** [Torqueline-Setup.exe](https://github.com/cheatkurtl/torqueline/releases/latest/download/Torqueline-Setup.exe) starten und auf „Installieren“ klicken. Administratorrechte sind nicht nötig. Das Programm ist nicht signiert; meldet sich SmartScreen, hilft „Weitere Informationen“ und „Trotzdem ausführen“. Entfernen: Windows-Einstellungen, „Apps“.
 - **Linux x64** (glibc 2.35 oder neuer, X11 oder XWayland, ALSA oder PipeWire-ALSA): `tar xzf torqueline-*-linux-x64.tar.gz`, dann `./torqueline-launcher`.
 
-Der Launcher sucht bei jedem Start nach einer neuen Version, installiert sie und startet das Spiel. Spielstände, Einstellungen und eigene Mods bleiben erhalten. Ohne Internet startet die vorhandene Version. Abschalten lässt er sich im Spiel unter „Ansicht und Spiel“ oder mit `--no-update`; Einzelheiten in [docs/UPDATES.md](docs/UPDATES.md).
+Gibt es eine neue Version, meldet das Spiel beim Öffnen „Neues Update verfügbar“. Nach „Jetzt installieren“ startet es sich mit der neuen Version neu. Spielstände, Einstellungen und eigene Mods bleiben erhalten. Abschalten: im Spiel unter „Ansicht und Spiel“; Einzelheiten in [docs/UPDATES.md](docs/UPDATES.md).
 
 Voraussetzung ist eine Grafikkarte mit OpenGL 3.3. Beim ersten Start wählt das Spiel eine passende Grafikstufe.
 
@@ -64,3 +66,5 @@ Einzelheiten: [docs/BUILD.md](docs/BUILD.md). Aufbau der Engine: [docs/ARCHITECT
 ## Lizenz
 
 [MIT](LICENSE)
+
+Torqueline ist ein privates Fanprojekt und steht in keiner Verbindung zu den genannten Herstellern. Marken- und Modellnamen gehören ihren Inhabern und dienen nur der Bezeichnung.

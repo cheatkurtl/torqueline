@@ -38,7 +38,11 @@ jobs:
       - name: Let the packaged launcher update itself (local test server)
         shell: bash
         run: |
-          for p in dist/torqueline-*; do python tests/update_e2e.py "$p"; done
+          for p in dist/torqueline-*.zip dist/torqueline-*.tar.gz; do if [ -f "$p" ]; then python tests/update_e2e.py "$p"; fi; done
+      - name: Install, reinstall and uninstall (Windows)
+        if: runner.os == 'Windows'
+        shell: bash
+        run: python tests/setup_e2e.py dist/torqueline-*-setup.exe
       - name: Start the packaged game on a software renderer (Linux)
         if: runner.os == 'Linux'
         env: { LIBGL_ALWAYS_SOFTWARE: "1" }
@@ -84,7 +88,8 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with: { pattern: "torqueline-*", path: dist, merge-multiple: true }
-      - run: ls dist && test -f "dist/torqueline-${GITHUB_REF_NAME#v}-windows-x64.zip" && test -f "dist/torqueline-${GITHUB_REF_NAME#v}-linux-x64.tar.gz" # tag and CMake version agree
-      - run: cd dist && sha256sum torqueline-* > SHA256SUMS.txt && cat SHA256SUMS.txt
+      - run: ls dist && test -f "dist/torqueline-${GITHUB_REF_NAME#v}-windows-x64-setup.exe" && test -f "dist/torqueline-${GITHUB_REF_NAME#v}-windows-x64.zip" && test -f "dist/torqueline-${GITHUB_REF_NAME#v}-linux-x64.tar.gz" # tag and CMake version agree
+      - run: mv dist/torqueline-*-setup.exe dist/Torqueline-Setup.exe # fixed name, so the download link never changes
+      - run: cd dist && sha256sum Torqueline-Setup.exe torqueline-* > SHA256SUMS.txt && cat SHA256SUMS.txt
       - run: gh release create "$GITHUB_REF_NAME" dist/* --title "Torqueline ${GITHUB_REF_NAME#v}" --notes-file docs/RELEASE_NOTES.md
         env: { GH_TOKEN: "${{ github.token }}" }

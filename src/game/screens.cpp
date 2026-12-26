@@ -168,6 +168,23 @@ void App::menu(const std::string& title, const std::string& sub, std::vector<Ite
         t.adj(1);
 }
 
+void App::updateScreen() {
+    if (cl_.acceptUpdate)
+        return installUpdate();
+    const float w = 760, x = (ui_.W - w) * .5f, y = 330;
+    ui_.rect(x - 40, y - 40, w + 80, 420, {.03f, .035f, .045f, .96f}, 18);
+    ui_.rect(x - 40, y - 40, 8, 420, pal::acc, 4);
+    ui_.text(x, y, 52, "Neues Update verfügbar", pal::text, 0, .05f);
+    ui_.text(x, y + 74, 28, "Version " + newVersion_ + "   (installiert: " TL_VERSION ")", pal::text);
+    ui_.text(x, y + 116, 24, "Spielstände und Einstellungen bleiben erhalten.", pal::dim);
+    std::vector<Item> it(2);
+    it[0].label = "Jetzt installieren und neu starten";
+    it[0].ok = [this] { installUpdate(); };
+    it[1].label = "Später";
+    it[1].ok = [this] { back(); };
+    menu("", "", it, x + 14, y + 190, w - 28, 58);
+}
+
 void App::draw(float dt) {
     const Scr at = scr_;
     bool inGame = scr_ == Scr::Ride || scr_ == Scr::Results || scr_ == Scr::Replay;
@@ -185,6 +202,15 @@ void App::draw(float dt) {
         for (auto& m : cfg_.medal) {
             md += m.second > 0;
             gold += m.second == 3;
+        }
+        if (newVersion_.empty()) {
+            std::lock_guard<std::mutex> l(news_->m);
+            newVersion_ = news_->version;
+        }
+        if (!newVersion_.empty() && !asked_) {
+            asked_ = true;
+            go(Scr::Update);
+            break;
         }
         std::vector<Item> it;
         auto add = [&](const char* l, const char* h, std::function<void()> f) {
@@ -206,6 +232,8 @@ void App::draw(float dt) {
         });
         add("Einstellungen", "Grafik, Steuerung, Fahrhilfen, Ton", [this] { go(Scr::Settings); });
         add("Hilfe", "Steuerung und Fahrtechnik", [this] { go(Scr::Help); });
+        if (!newVersion_.empty())
+            add("Neues Update installieren", "Das Spiel wird danach neu gestartet", [this] { installUpdate(); });
         add("Beenden", "", [this] { quit_ = true; });
         menu("", "", it, 90, 290, 470, 58);
         bikeCard(ui_.W - 560, ui_.H - 330, 480);
@@ -249,6 +277,9 @@ void App::draw(float dt) {
         break;
     case Scr::Tele:
         teleScreen();
+        break;
+    case Scr::Update:
+        updateScreen();
         break;
     case Scr::Help:
         help();
@@ -1121,7 +1152,7 @@ void App::settings() {
         it.push_back(slider("Kamerawackeln", cfg_.shake, 0, 1.5f, .1f, "%.0f %%", 100));
         it.push_back(toggle("HUD", cfg_.hud));
         it.push_back(toggle("Minikarte", cfg_.minimap));
-        it.push_back(toggle("Automatische Updates", cfg_.autoUpdate, "Der Launcher installiert neue Versionen vor dem Start"));
+        it.push_back(toggle("Automatische Updates", cfg_.autoUpdate, "Meldet beim Start, wenn es eine neue Version gibt"));
         it.push_back(toggle("Bildrate anzeigen", cfg_.fpsShow, "Der ausführliche Profiler liegt auf F3"));
         {
             Item i = toggle("Einheiten", cfg_.metric);
