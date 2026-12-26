@@ -1028,6 +1028,7 @@ void App::settings() {
         it.push_back(slider("Kamerawackeln", cfg_.shake, 0, 1.5f, .1f, "%.0f %%", 100));
         it.push_back(toggle("HUD", cfg_.hud));
         it.push_back(toggle("Minikarte", cfg_.minimap));
+        it.push_back(toggle("Automatische Updates", cfg_.autoUpdate, "Der Launcher installiert neue Versionen vor dem Start"));
         it.push_back(toggle("Bildrate anzeigen", cfg_.fpsShow, "Der ausführliche Profiler liegt auf F3"));
         {
             Item i = toggle("Einheiten", cfg_.metric);

@@ -2,7 +2,7 @@
 Type=Application
 Name=Torqueline
 Comment=Open-World-Motorradsimulation
-Exec=@DIR@/torqueline
+Exec="@DIR@/torqueline-launcher"
 Icon=@DIR@/torqueline.png
 Categories=Game;Simulation;
 Terminal=false

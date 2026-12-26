@@ -1,11 +1,13 @@
-Erste Version von Torqueline, einer Open-World-Motorradsimulation.
+Neu: ein Launcher, der das Spiel aktuell hält.
 
-- 16 Motorräder in 8 Klassen, 12 Events, 8 × 8 km Welt
-- Fahrphysik mit 1000 Hz, einstellbare Fahrhilfen, Fahrwerks-Setup
-- Wetter mit Wirkung: Bei Nässe sinkt der Grip, die KI bremst früher, Serien-Slicks werden gegen Sportreifen getauscht
-- Replay, Telemetrie (CSV, UDP), Geisterfahrer, Mod-Pakete
+- `torqueline-launcher` sucht beim Start nach einer neuen Version, prüft und installiert sie und startet dann das Spiel
+- Ohne Internet oder bei einem Fehler startet die vorhandene Version, ein abgebrochenes Update wird zurückgenommen
+- Spielstände, Einstellungen und Mods bleiben erhalten
+- Abschaltbar in den Optionen („Automatische Updates“)
 
-**Windows x64:** ZIP entpacken, `torqueline.exe` starten. Das Programm ist nicht signiert, SmartScreen kann deshalb nachfragen.
-**Linux x64:** glibc 2.35 oder neuer. `tar xzf` und `./torqueline`.
+**Von 1.0.0:** Dieses Paket einmal von Hand laden, danach geht es automatisch. Einstellungen und Bestzeiten werden übernommen.
+
+**Windows x64:** ZIP entpacken, `torqueline-launcher.exe` starten. Das Programm ist nicht signiert, SmartScreen kann deshalb nachfragen.
+**Linux x64:** glibc 2.35 oder neuer. `tar xzf` und `./torqueline-launcher`.
 
 Grenzen: Renderer nur mit OpenGL (3.3 bis 4.6), kein Mehrspielermodus. Linux ist automatisch getestet, aber noch nicht auf echter Hardware.

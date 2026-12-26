@@ -34,7 +34,7 @@ struct Config {
     GfxSettings gfx;
     int quality = 2, assist = 0 /*0 beginner 1 sport 2 expert 3 custom*/;
     Assists as;
-    bool autoBody = true, autoStand = true, metric = true, hud = true, minimap = true, fpsShow = false, udp = false;
+    bool autoBody = true, autoStand = true, metric = true, hud = true, minimap = true, fpsShow = false, udp = false, autoUpdate = true;
     int udpPort = 20777, cam = 0;
     float master = .8f, engine = 1, effects = 1, leanSens = 1, deadzone = .06f, rumble = 1, fov = 1, shake = 1, difficulty = .55f,
           tod = 10.5f, dayspeed = 0;

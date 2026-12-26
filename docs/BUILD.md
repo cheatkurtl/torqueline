@@ -44,7 +44,7 @@ torqueline --event mx_race --ai --at 20 --shot bild.png      speichert ein Bild
 
 ## Veröffentlichen
 
-1. Version in `CMakeLists.txt` und `scripts/torqueline.rc` anheben, `docs/RELEASE_NOTES.md` anpassen.
+1. Version in `CMakeLists.txt` anheben, `docs/RELEASE_NOTES.md` anpassen.
 2. `git tag v1.2.3 && git push origin v1.2.3`
 
 Der Workflow `.github/workflows/build.yml` baut und testet beide Systeme, lässt die Sanitizer laufen und legt erst danach ein Release mit beiden Paketen und Prüfsummen an.

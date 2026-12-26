@@ -24,8 +24,10 @@ Open-World-Motorradsimulation für Windows und Linux. Eigene C++17-Engine ohne F
 
 Fertige Pakete stehen unter [Releases](https://github.com/cheatkurtl/torqueline/releases/latest), Entwicklungsstände unter [Actions](https://github.com/cheatkurtl/torqueline/actions).
 
-- **Windows 10/11 x64:** ZIP entpacken, `torqueline.exe` starten.
-- **Linux x64** (glibc 2.35 oder neuer, X11 oder XWayland, ALSA oder PipeWire-ALSA): `tar xzf torqueline-*-linux-x64.tar.gz`, dann `./torqueline`.
+- **Windows 10/11 x64:** ZIP entpacken, `torqueline-launcher.exe` starten.
+- **Linux x64** (glibc 2.35 oder neuer, X11 oder XWayland, ALSA oder PipeWire-ALSA): `tar xzf torqueline-*-linux-x64.tar.gz`, dann `./torqueline-launcher`.
+
+Der Launcher sucht bei jedem Start nach einer neuen Version, installiert sie und startet das Spiel. Spielstände, Einstellungen und eigene Mods bleiben erhalten. Ohne Internet startet die vorhandene Version. Abschalten lässt er sich im Spiel unter „Ansicht und Spiel“ oder mit `--no-update`; Einzelheiten in [docs/UPDATES.md](docs/UPDATES.md).
 
 Voraussetzung ist eine Grafikkarte mit OpenGL 3.3. Beim ersten Start wählt das Spiel eine passende Grafikstufe.
 

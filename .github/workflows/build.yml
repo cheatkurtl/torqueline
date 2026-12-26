@@ -27,7 +27,7 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update -q
-          sudo apt-get install -y -q ninja-build libx11-dev libgl-dev libasound2-dev xvfb libgl1-mesa-dri
+          sudo apt-get install -y -q ninja-build libx11-dev libgl-dev libasound2-dev xvfb libgl1-mesa-dri imagemagick
       - name: Build, test, package (Windows)
         if: runner.os == 'Windows'
         shell: pwsh
@@ -35,6 +35,10 @@ jobs:
       - name: Build, test, package (Linux)
         if: runner.os == 'Linux'
         run: scripts/build.sh --test --package
+      - name: Let the packaged launcher update itself (local test server)
+        shell: bash
+        run: |
+          for p in dist/torqueline-*; do python tests/update_e2e.py "$p"; done
       - name: Start the packaged game on a software renderer (Linux)
         if: runner.os == 'Linux'
         env: { LIBGL_ALWAYS_SOFTWARE: "1" }
@@ -43,7 +47,17 @@ jobs:
           export TORQUELINE_HOME="$PWD/home"
           xvfb-run -a -s "-screen 0 1280x720x24" timeout 600 run/torqueline --smoke --hidden --quality 0 --size 320x180 --mute
           xvfb-run -a -s "-screen 0 1280x720x24" timeout 300 run/torqueline --event ring_race --ai --at 20 --quality 0 --size 960x540 --mute --shot shots/linux_ring.png
-          ldd run/torqueline
+          ldd run/torqueline run/torqueline-launcher
+          rm "$TORQUELINE_HOME/torqueline.log"
+          xvfb-run -a -s "-screen 0 1280x720x24" timeout 600 run/torqueline-launcher --no-update --smoke --hidden --quality 0 --size 320x180 --mute
+          grep "smoke test ok" "$TORQUELINE_HOME/torqueline.log"
+          cat > look.sh <<'S'
+          python3 -c "import socket,time; s=socket.create_server(('127.0.0.1',8099)); time.sleep(12)" &
+          sleep 1
+          TORQUELINE_UPDATE_URL=http://127.0.0.1:8099/r run/torqueline-launcher --help &
+          sleep 2; import -window root -crop 500x210+390+255 shots/linux_launcher.png; wait
+          S
+          xvfb-run -a -s "-screen 0 1280x720x24" bash look.sh
       - uses: actions/upload-artifact@v4
         if: always() && runner.os == 'Linux'
         with: { name: linux-screenshot, path: shots, if-no-files-found: ignore }
@@ -70,6 +84,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with: { pattern: "torqueline-*", path: dist, merge-multiple: true }
+      - run: ls dist && test -f "dist/torqueline-${GITHUB_REF_NAME#v}-windows-x64.zip" && test -f "dist/torqueline-${GITHUB_REF_NAME#v}-linux-x64.tar.gz" # tag and CMake version agree
       - run: cd dist && sha256sum torqueline-* > SHA256SUMS.txt && cat SHA256SUMS.txt
       - run: gh release create "$GITHUB_REF_NAME" dist/* --title "Torqueline ${GITHUB_REF_NAME#v}" --notes-file docs/RELEASE_NOTES.md
         env: { GH_TOKEN: "${{ github.token }}" }

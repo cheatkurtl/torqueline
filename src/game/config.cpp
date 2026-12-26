@@ -190,6 +190,7 @@ void Config::load() {
     fpsShow = i.flag("view.fps", false);
     udp = i.flag("telemetry.udp", false);
     udpPort = std::clamp(i.integer("telemetry.port", 20777), 1024, 65535);
+    autoUpdate = i.flag("update.auto", true); // read by the launcher
     difficulty = sat(i.num("game.difficulty", .55f));
     tod = clampf(i.num("game.time", 10.5f), 0, 24);
     dayspeed = clampf(i.num("game.day_speed", 0), 0, 120);
@@ -262,6 +263,7 @@ void Config::save() const {
     i.set("view.fps", fpsShow);
     i.set("telemetry.udp", udp);
     i.set("telemetry.port", udpPort);
+    i.set("update.auto", autoUpdate);
     i.set("game.difficulty", difficulty);
     i.set("game.time", tod);
     i.set("game.day_speed", dayspeed);
