@@ -229,7 +229,9 @@ int main() {
         FILE* f = _wfsopen((d / "torqueline.exe").c_str(), L"rb", _SH_DENYWR);
         std::atomic<bool> over{false};
         std::thread t([&] {
-            for (int i = 0; ms < 1000 ? i < ms / 10 : !over; i++) // the "game" runs until the launcher has given up
+            if (ms < 1000) // one sleep: many short ones add up on a busy machine
+                std::this_thread::sleep_for(std::chrono::milliseconds(ms));
+            while (ms >= 1000 && !over) // the "game" runs until the launcher has given up
                 std::this_thread::sleep_for(std::chrono::milliseconds(10));
             fclose(f);
         });
