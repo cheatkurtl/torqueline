@@ -36,3 +36,5 @@ Unter Linux liest das Spiel Gamepads über `/dev/input`. Bei üblichen Desktops 
 | Einsteiger | Stabilitätshilfe, Automatik, ABS, Traktionskontrolle, Wheelie-Bremse |
 | Sport | ABS und Traktionskontrolle, wenig Stabilitätshilfe |
 | Profi | Keine Stabilitätshilfe, kein ABS, keine Traktionskontrolle, Schalten von Hand. Die automatische Kupplung bleibt an und ist einzeln abschaltbar. |
+
+**Regen:** Steht der Reifen im Setup auf Serie, fährst du bei Nässe in Events automatisch Sportreifen statt Slicks. Eine eigene Reifenwahl bleibt unangetastet.
