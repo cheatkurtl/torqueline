@@ -47,7 +47,7 @@ struct Setup { // garage tuning, all relative
     float spring[2] = {1, 1}, comp[2] = {1, 1}, reb[2] = {1, 1}, final = 1, brakeBias = 0, engineMap = 1, steerDamper = 1; int tyre = -1;
     void clampAll(); void save(Ini& i, const std::string& sec) const; void load(const Ini& i, const std::string& sec);
 };
-struct Assists { float balance = 1; bool abs = true, tc = true, antiWheelie = false, autoClutch = true, autoShift = true, wheelieAid = true; };
+struct Assists { float balance = 1; bool abs = true, tc = true, antiWheelie = false, autoClutch = true, autoShift = true, wheelieAid = true; float stability = 0; /* arcade help: 0 = pure physics */ };
 struct Controls { float throttle = 0, brakeF = 0, brakeR = 0, clutch = 0, lean = 0 /*+right*/, body = 0 /*+forward,-back*/; bool shiftUp = false, shiftDown = false, standing = false, tuck = false, paddleBack = false; };
 
 struct WheelState {
@@ -76,7 +76,7 @@ public:
     float gearRatio(int g) const; float groundOffset() const { return spec.cgHeight; }
 private:
     float mass_ = 0, balance_ = 0, sag_[2]{}, k_[2]{}, preload_[2]{}, comp_[2]{}, reb_[2]{}; Vec3 invI_, I_, head_, headAxis_, wc_[2], axis_[2]; float forkOff_ = 0, leanMax_ = 50 * DEG;
-    float thr_ = 0, bf_ = 0, br_ = 0, lean_ = 0, body_ = 0, clutchPos_ = 0, limT_ = 0, tcCut_ = 1, absRel_[2] = {1, 1}, gripTime_ = 0, betaF_ = 0, loadF_ = 1000; Vec3 gBody_{0, GRAV, 0}; bool shiftHeld_ = false; float autoShiftHold_ = 0; int pendingGear_ = 0;
+    float thr_ = 0, bf_ = 0, br_ = 0, lean_ = 0, body_ = 0, clutchPos_ = 0, limT_ = 0, tcCut_ = 1, absRel_[2] = {1, 1}, gripTime_ = 0, betaF_ = 0, loadF_ = 1000, slopeF_ = 0, leanI_ = 0; Vec3 gBody_{0, GRAV, 0}; bool shiftHeld_ = false; float autoShiftHold_ = 0; int pendingGear_ = 0;
     Tyre tyre_ = Tyre::Sport;
 };
 }

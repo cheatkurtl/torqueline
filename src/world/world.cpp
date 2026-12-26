@@ -94,13 +94,14 @@ void World::buildObsGrid() { std::vector<std::vector<int>> g(OG * OG); for (int 
 const Obstacle* World::obstaclesNear(float x, float z, int& n) const { int X = (int)((x + WHALF) / OGC), Z = (int)((z + WHALF) / OGC); if (X < 0 || Z < 0 || X >= OG || Z >= OG || obsStart.empty()) { n = 0; return nullptr; } int i = Z * OG + X; n = obsStart[i + 1] - obsStart[i]; return obsFlat.data() + obsStart[i]; }
 
 static float jumpProfile(float s, float L, int kind) { // height over distance for one obstacle of length L
-    float t = s / L; if (t <= 0 || t >= 1) return 0; switch (kind) {
-    case 0: { float up = std::min(7.5f, L * .3f), dn = std::min(10.f, L * .38f), h = std::min(2.4f, L * .085f); return h * smooth(0, up, s) * smooth(L, L - dn, s); }                          // tabletop
-    case 1: { float h = 1.9f; return h * (smooth(0, 6.2f, s) * smooth(10.2f, 7.4f, s) + smooth(L - 11.5f, L - 8.2f, s) * smooth(L, L - 7.5f, s) * 1.02f); }                                       // double
-    case 2: { float e = smooth(0, 6, s) * smooth(L, L - 6, s); return .46f * e * (1 - std::cos(s * 2 * PI / 4.8f)) * .5f; }                                                                    // whoops
-    case 3: { float h = 1.5f; return h * smooth(0, 6, s) * (.55f + .45f * smooth(L * .55f, L * .7f, s)) * smooth(L, L - 9, s) * 1.35f; }                                                             // step-up
-    case 4: { float e = smooth(0, 5, s) * smooth(L, L - 5, s); return .95f * e * (1 - std::cos(s * 2 * PI / 9.f)) * .5f; }                                                                            // rollers
-    default: { float h = 2.1f; return h * smooth(0, 7, s) * smooth(L, L - 11, s); } } }                                                                                                                      // finish-line table
+    if (s <= 0 || s >= L) return 0; auto up = [](float x) { x = sat(x); return x * x * (1.6f - .6f * x); }; // take-off face: gets steeper towards the lip
+    switch (kind) {
+    case 0: { float u = std::min(8.f, L * .32f), dn = std::min(10.f, L * .40f), h = std::min(2.3f, L * .080f); return h * up(s / u) * smooth(L, L - dn, s); } // tabletop
+    case 1: { float a = 1.75f * up(s / 7.5f), v = lerpf(1, .52f, smooth(7.6f, 11.5f, s)), z = lerpf(.52f, 1.02f, smooth(L - 13.5f, L - 9.5f, s)); return s < 7.6f ? a : 1.75f * std::max(v, z) * smooth(L, L - 9.f, s); } // double with a filled saddle: jump it or roll it
+    case 2: { float e = smooth(0, 6, s) * smooth(L, L - 6, s); return .46f * e * (1 - std::cos(s * 2 * PI / 4.8f)) * .5f; } // whoops
+    case 3: { return (1.05f * up(s / 7) + .85f * smooth(L * .5f, L * .5f + 5, s)) * smooth(L, L - 10, s); } // step-up
+    case 4: { float e = smooth(0, 5, s) * smooth(L, L - 5, s); return .80f * e * (1 - std::cos(s * 2 * PI / 10.f)) * .5f; } // rollers
+    default: { return 2.0f * up(s / 8.5f) * smooth(L, L - 11, s); } } } // finish-line table
 void World::buildInsets() {
     for (int t = 0; t < INSET_COUNT; t++) {
         Inset& in = inset[t]; std::vector<float> h((size_t)INSET_N * INSET_N); const Path* P = nullptr; for (auto& p : paths) if ((t == 0 && p.type == ROAD_MX) || (t == 1 && p.type == ROAD_SM)) P = &p; struct Feat { float s, L; int k; }; std::vector<Feat> feats;

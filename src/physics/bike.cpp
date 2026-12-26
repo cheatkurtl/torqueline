@@ -68,7 +68,7 @@ void Bike::init(const BikeSpec& sp, const Setup& su) {
         float load = mass_ * GRAV * (w == 0 ? sp.frontWeight : 1 - sp.frontWeight) * axis_[w].y; sag_[w] = clampf((load - preload_[w]) / k_[w], .005f, sp.susp[w].travel * .6f); preload_[w] = load - k_[w] * sag_[w]; }
 }
 void Bike::reset(Vec3 p, float hd, float v) {
-    s = BikeState{}; betaF_ = 0; loadF_ = mass_ * GRAV * .4f; s.pos = p + Vec3{0, spec.cgHeight, 0}; s.q = axisAngle({0, 1, 0}, hd); s.vel = rotate(s.q, {0, 0, v}); s.gear = 1;
+    s = BikeState{}; betaF_ = 0; slopeF_ = 0; leanI_ = 0; loadF_ = mass_ * GRAV * .4f; s.pos = p + Vec3{0, spec.cgHeight, 0}; s.q = axisAngle({0, 1, 0}, hd); s.vel = rotate(s.q, {0, 0, v}); s.gear = 1;
     for (int w = 0; w < 2; w++) { s.wheel[w].x = sag_[w]; s.wheel[w].spin = v / spec.wheel[w].radius; s.wheel[w].grounded = true; s.wheel[w].load = mass_ * GRAV * .5f; }
     if (v > 3) for (int g = 1; g <= (int)spec.gears.size(); g++) { s.gear = g; if (s.wheel[1].spin * gearRatio(g) * 30 / PI < spec.redline * .75f) break; }
     s.rpm = std::max(spec.idle, s.wheel[1].spin * gearRatio(s.gear) * 30 / PI); thr_ = bf_ = br_ = lean_ = body_ = 0; clutchPos_ = v > 3 ? 1.f : 0.f; gBody_ = {0, GRAV, 0}; shiftHeld_ = false; pendingGear_ = 0; tcCut_ = 1; absRel_[0] = absRel_[1] = 1; autoShiftHold_ = 0;
@@ -91,7 +91,7 @@ void Bike::step(const Controls& in, const IGround& world, float dt) {
     // --- rider body: spring-driven mass, its reaction force is felt by the bike (pre-loading, bunny hops, whips)
     Vec3 tgt{clampf(-phi * .14f - lean_ * .06f, -.18f, .18f), (in.standing ? .10f : 0) - (in.tuck ? .10f : 0) - std::fabs(body_) * .02f, body_ * (body_ < 0 ? .30f : .20f)};
     const bool wantUp = body_ < -.35f; // unintended wheelie: the rider throws weight forward by reflex
-    if (!crashed && !wantUp && !s.wheel[0].grounded && s.wheel[1].grounded) tgt.z += assists.balance * clampf(-wB.x * .16f + std::max(0.f, theta - .25f) * .5f, 0, .26f);
+    if (!crashed && !wantUp && !s.wheel[0].grounded && s.wheel[1].grounded) tgt.z += assists.balance * clampf(-wB.x * .16f + std::max(0.f, theta - std::max(0.f, slopeF_) - .25f) * .5f, 0, .26f);
     if (crashed) tgt = {}; Vec3 ra = (tgt - s.riderOff) * 180.f - s.riderVel * 24.f; { float l = length(ra); if (l > 22) ra *= 22 / l; }
     s.riderVel += ra * dt; s.riderOff += s.riderVel * dt;
     const float mr = crashed ? 0 : spec.riderMass; const Vec3 riderPos{s.riderOff.x, .28f + s.riderOff.y, -.1f + s.riderOff.z};
@@ -158,21 +158,22 @@ void Bike::step(const Controls& in, const IGround& world, float dt) {
     const int ng = (int)spec.gears.size(); float we = s.rpm * PI / 30, G = s.shiftTimer > 0 ? 0 : gearRatio(s.gear); autoShiftHold_ = std::max(0.f, autoShiftHold_ - dt);
     bool su = in.shiftUp, sd = in.shiftDown; if (assists.autoShift && !crashed && s.shiftTimer <= 0 && autoShiftHold_ <= 0 && W[1].grounded) {
         float rel = s.rpm / spec.redline, gs = std::fabs(vLong) / spec.wheel[1].radius * 30 / PI; bool spinning = W[1].slipLong > 4 + v * .2f;
-        if (s.gear < ng && rel > lerpf(.62f, .955f, thr_) && !spinning && gs * gearRatio(s.gear) > spec.redline * lerpf(.5f, .85f, thr_)) { su = !shiftHeld_; }
+        if (s.gear < ng && rel > lerpf(.62f, .955f, thr_) && !spinning && gs * gearRatio(s.gear) > spec.redline * lerpf(.5f, .85f, thr_)) { su = !shiftHeld_ && !(body_ < -.35f && !W[0].grounded && rel < .985f); /* no gear change in the middle of a held wheelie */ }
         else if (s.gear > 1 && gs * gearRatio(s.gear - 1) < spec.redline * lerpf(.44f, .74f, std::max(thr_, bf_ * .8f))) sd = !shiftHeld_;
         if (su || sd) autoShiftHold_ = su ? .35f : .22f; }
     if ((su || sd) && !shiftHeld_ && s.shiftTimer <= 0 && !crashed) { int t = std::clamp(s.gear + (su ? 1 : -1), 1, ng); if (t != s.gear) { float over = std::fabs(W[1].spin) * gearRatio(t) * 30 / PI; if (over < spec.redline * 1.08f) { s.gear = t; s.shiftTimer = su ? .055f : .075f; pendingGear_ = su ? 1 : -1; } } }
     shiftHeld_ = in.shiftUp || in.shiftDown; const bool shifting = s.shiftTimer > 0; s.shiftTimer -= dt;
     float te = thr; loadF_ = damp(loadF_, W[0].load, 7, dt);
     { // traction control: ease the throttle when the rear exceeds its useful slip
-        float ex = W[1].grounded ? W[1].slipLong / (2.2f + std::fabs(vLong) * st[1]->kappaPk * 1.35f) : 0; if (W[1].grounded && W[1].slipLong > 0 && st[1]->mu[0] > .7f && std::fabs(phi) > .25f) ex = std::max(ex, W[1].sat * .95f); /* cornering: combined slip counts */ float target = assists.tc && ex > 1 ? clampf(1.35f - ex * .35f, .12f, 1) : 1; tcCut_ = damp(tcCut_, target, target < tcCut_ ? 60.f : 7.f, dt); te *= tcCut_; }
+        float ex = W[1].grounded ? W[1].slipLong / (2.2f + std::fabs(vLong) * st[1]->kappaPk * 1.35f) : 0; if (W[1].grounded && W[1].slipLong > 0 && st[1]->mu[0] > .7f && std::fabs(phi) > .25f) ex = std::max(ex, W[1].sat * .95f); /* cornering: combined slip counts */ float target = assists.tc && ex > 1 ? clampf(1.75f - ex * .75f, .06f, 1) : 1; tcCut_ = damp(tcCut_, target, target < tcCut_ ? 60.f : 7.f, dt); te *= tcCut_; }
     if (assists.balance > 0 && W[1].grounded && vLong > 4) te *= 1 - .85f * assists.balance * smooth(.38f, .85f, std::fabs(std::atan2(vB.x, vLong))); // a rider rolls off before a slide becomes a spin
     const float pr = wB.x * -1.f; // + = nose rising
+    float slope = 0; if (W[1].grounded) { Vec3 f = normalize(Vec3{R.z.x, 0, R.z.z}, {0, 0, 1}); slope = -std::atan2(dot(W[1].normal, f), std::max(.2f, W[1].normal.y)); } slopeF_ = damp(slopeF_, slope, 14, dt); const float thetaG = theta - std::max(0.f, slopeF_); // pitch relative to the ground: a climb is not a wheelie
     if (assists.antiWheelie && W[1].grounded && std::fabs(phi) > .12f && vLong > 2) te *= lerpf(1.f, sat(loadF_ / (mass_ * GRAV * spec.frontWeight * .30f)), .8f * smooth(.12f, .35f, std::fabs(phi))); // leaned over, the front must keep steering authority
-    if (assists.antiWheelie && !W[0].grounded && W[1].grounded) te *= clampf(1.f - (theta + pr * .25f - .06f) * 5.f, 0, 1);
-    if (!wantUp && !W[0].grounded && W[1].grounded) te *= 1 - assists.balance * smooth(.35f, .75f, theta + pr * .3f);
-    if (assists.wheelieAid && W[1].grounded && !crashed && theta > .10f && body_ < -.35f && thr_ > .05f) { // hold the balance point while the player keeps the rider back
-        float goal = std::min(balance_ * .80f, .86f) - (1 - thr_) * .22f, e = goal - theta - pr * .42f; te = std::min(te, clampf(.20f + e * 2.6f, 0, 1)); brkR = std::max(brkR, clampf(-e * 1.6f - .08f, 0, .8f)); brakeT[1] = std::max(brakeT[1], brkR * spec.brake[1]); }
+    if (assists.antiWheelie && !W[0].grounded && W[1].grounded) te *= clampf(1.f - (thetaG + pr * .25f - .06f) * 5.f, 0, 1);
+    if (!wantUp && !W[0].grounded && W[1].grounded) te *= 1 - assists.balance * smooth(.35f, .75f, thetaG + pr * .3f);
+    if (assists.wheelieAid && W[1].grounded && !crashed && thetaG > .10f && body_ < -.35f && thr_ > .05f) { // hold the balance point while the player keeps the rider back
+        float goal = std::min(balance_ * .80f, .86f) - (1 - thr_) * .22f, e = goal - thetaG - pr * .42f; te = std::min(te, clampf(.20f + e * 2.6f, 0, 1)); brkR = std::max(brkR, clampf(-e * 1.6f - .08f, 0, .8f)); brakeT[1] = std::max(brakeT[1], brkR * spec.brake[1]); }
     if (s.rpm > spec.redline) limT_ = .035f; s.limiter = limT_ > 0; limT_ -= dt; if (s.limiter || (shifting && pendingGear_ > 0)) te = 0; if (shifting && pendingGear_ < 0) te = std::max(te, .45f); // auto-blip
     float full = spec.torqueAt(s.rpm), fric = spec.curveNm[spec.curveNm.size() / 2] * spec.engineBrake * (.35f + 1.15f * s.rpm / spec.redline); float tm = te <= 0 ? 0 : 1 - std::pow(1 - te, 1.35f); float Te = tm * (full + fric) - fric;
     if (s.rpm < spec.idle) Te += (spec.idle - s.rpm) * .0035f * full + fric; 
@@ -202,7 +203,7 @@ void Bike::step(const Controls& in, const IGround& world, float dt) {
     const bool fg = W[0].grounded, rg = W[1].grounded; Vec3 fh = normalize(Vec3{R.z.x, 0, R.z.z}, {0, 0, 1}), lh = cross({0, 1, 0}, fh); float phiD = dot(s.omega, fh);
     float gripLim = std::atan((fg ? std::min(mu[0], mu[1]) : mu[1]) * (st[0] == &kSurf[SURF_ASPHALT] ? .96f : .92f) * lerpf(1.f, .80f, assists.balance)); leanMax_ = std::min(maxLean, gripLim); float phiT = clampf(lean_ * leanMax_, -maxLean, maxLean) * lerpf(.35f, 1.f, smooth(3, 12, v));
     if (!crashed) {
-        float hs = smooth(30, 80, v), kp = lerpf(34, 28, hs), kd = lerpf(9.5f, 8.6f, hs), phiA = clampf(kp * (phiT - phi) - kd * phiD, -26, 26);
+        float hs = smooth(30, 80, v), kp = lerpf(34, 28, hs), kd = lerpf(9.5f, 8.6f, hs), err = phiT - phi; leanI_ = fg && rg && v > 5 ? clampf(leanI_ + err * (bf_ > .12f ? 18.f : 3.f) * dt, -5, 5) : damp(leanI_, 0, 6, dt); float phiA = clampf(kp * err - kd * phiD + leanI_, -26, 26);
         if (fg && vLong > .5f) {
             float cphi = std::max(.3f, std::cos(phi)); float aLat = GRAV * std::tan(clampf(phi, -1.2f, 1.2f)) - (I_.z + mass_ * h * h) / (mass_ * h * cphi) * phiA * .55f;
             Vec3 vf = s.vel + cross(s.omega, W[0].contact - s.pos); float beta = std::atan2(dot(vf, lh), std::max(1.f, dot(vf, fh))); beta = betaF_ = damp(betaF_, beta, lerpf(1000.f, 11.f, std::pow(smooth(8, 40, v),.3f)), dt); // hands do not follow tank-slapper frequencies: the tyre itself damps those
@@ -212,11 +213,13 @@ void Bike::step(const Controls& in, const IGround& world, float dt) {
         // what steering alone cannot do: feet at walking pace, body weight on one wheel, body english in the air
         float need = (I_.z + mass_ * h * h) * phiA - mass_ * GRAV * h * std::sin(phi) * .9f, lim = 0; s.footDown = false;
         if (fg || rg) { float lo = 1 - smooth(2.f, 12.f, std::fabs(vLong)); bool one = !(fg && rg); s.footDown = std::fabs(vLong) < 1.6f && spec.category != Category::Trial ? true : std::fabs(vLong) < .25f; lim = lo * (s.footDown ? 900.f : 420.f) + (one ? 330.f : st[1]->mu[0] > .7f ? 45.f : 140.f /* weighting the pegs, inside foot out */); lim *= .35f + .65f * assists.balance; T.z += clampf(need, -lim, lim);
-            if (!wantUp && body_ < .35f && (one || s.impact > 4000)) T.x += clampf(pr * 60, -190, 190) * assists.balance; // arms and legs soak up pitch after landings
+            if (assists.stability > 0) { // training wheels for beginners and AI riders: an invisible hand on roll, yaw and pitch, off in the realistic presets
+                float m = assists.stability * 650, y = std::atan2(vB.x, std::max(vLong, 2.f)); T.z += clampf((I_.z + mass_ * h * h * .5f) * phiA * .8f, -m, m); if (v > 4) T.y += assists.stability * smooth(.10f, .40f, std::fabs(y)) * clampf(y * 900 - wB.y * 40, -320, 320); if (one) T.x += assists.stability * clampf(pr * 80, -260, 260); }
+            if (!wantUp && body_ < .35f && ((one && (rg || brkF < .3f)) || s.impact > 4000)) T.x += clampf(pr * 95 + (!rg ? clampf(theta + .05f, -1, 0) * 240 : 0), -300, 300) * assists.balance; // arms and legs soak up pitch after landings
             if (one && v > 2) { float yr = -GRAV * std::tan(clampf(phi, -.8f, .8f)) / std::max(v, 4.f); T.y += clampf((yr - dot(s.omega, {0, 1, 0})) * 90, -70, 70); }
         } else { // airborne: limited torque, so a whip must be started early and brought back in time
-            float rollT = clampf((lean_ * .95f - phi) * 5.5f - wB.z * 1.0f, -5, 5) * I_.z * 1.5f; T.z += clampf(rollT, -120, 120); Vec3 vh{s.vel.x, 0, s.vel.z}; float slipYaw = length(vh) > 3 ? wrapPi(std::atan2(vh.x, vh.z) - heading()) : 0; T.y += clampf((slipYaw - lean_ * .45f) * 55 - wB.y * 16, -70, 70);
-            float vp = length(vh) > 2 ? std::atan2(s.vel.y, length(vh)) : 0; float pT = -body_ * 78 + assists.balance * clampf((clampf(vp * .75f, -.5f, .5f) - theta) * 34 - pr * 15, -34, 34); T.x -= pT; }
+            float rollT = clampf((lean_ * .95f - phi) * 5.5f - wB.z * 5.5f, -13, 13) * I_.z * 1.5f; T.z += clampf(rollT, -330, 330); Vec3 vh{s.vel.x, 0, s.vel.z}; float slipYaw = length(vh) > 3 ? wrapPi(std::atan2(vh.x, vh.z) - heading()) : 0; T.y += clampf((slipYaw - lean_ * .45f) * 55 - wB.y * 16, -70, 70);
+            float vp = length(vh) > 2 ? std::atan2(s.vel.y, length(vh)) : 0; float pT = -body_ * 78 + assists.balance * clampf((clampf(vp * .75f, -.5f, .5f) - theta) * 210 - pr * 62, -170, 170); T.x -= pT; }
         // paddling with the feet
         if (std::fabs(vLong) < 1.8f && (fg || rg)) { if (in.paddleBack && thr_ < .05f) F.z -= mass_ * 1.6f * sat((vLong + 1.1f) * 3); }
     }
