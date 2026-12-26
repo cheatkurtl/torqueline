@@ -56,6 +56,12 @@ static void wav(const std::string& p, const std::vector<float>& s) {
     writeFile(p, o.data(), o.size());
 }
 
+#ifdef TL_SANITIZED
+static const double kBudget = 5; // instrumented code says nothing about real time
+#else
+static const double kBudget = .5;
+#endif
+
 int main(int argc, char** argv) {
     auto bikes = loadBikes(TL_SOURCE_DATA);
     static Audio A;
@@ -142,7 +148,7 @@ int main(int argc, char** argv) {
     }
     printf("full mix, 8 engines: %.1f %% of one core, peak %.2f\n", load * 100, pk);
     CHECK(ok && pk <= 1, "mix range");
-    CHECK(load < .5, "real-time budget: %.2f", load);
+    CHECK(load < kBudget, "real-time budget: %.2f", load);
     if (argc > 1) {
         makeDirs(argv[1]);
         for (auto& b : bikes) {

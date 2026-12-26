@@ -31,6 +31,7 @@ else()
   if(TL_ASAN)
     target_compile_options(tl_flags INTERFACE -fsanitize=address,undefined -fno-omit-frame-pointer)
     target_link_options(tl_flags INTERFACE -fsanitize=address,undefined)
+    target_compile_definitions(tl_flags INTERFACE TL_SANITIZED)
   endif()
 endif()
 
