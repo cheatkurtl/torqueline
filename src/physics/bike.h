@@ -72,9 +72,10 @@ public:
     float wheelieBalancePitch() const { return balance_; } bool airborne() const { return !s.wheel[0].grounded && !s.wheel[1].grounded; }
     Vec3 localWheelCenter(int w, float x) const; Vec3 headAxis() const { return headAxis_; } Vec3 headPoint() const { return head_; }
     float cgHeight() const { return spec.cgHeight; } float sag(int w) const { return sag_[w]; } Vec3 gForce() const { return gBody_; }
+    float stickForCurvature(float kRight) const; // lean input that produces a path curvature (1/m, + = right) at the current speed
     float gearRatio(int g) const; float groundOffset() const { return spec.cgHeight; }
 private:
-    float mass_ = 0, balance_ = 0, sag_[2]{}, k_[2]{}, preload_[2]{}, comp_[2]{}, reb_[2]{}; Vec3 invI_, I_, head_, headAxis_, wc_[2], axis_[2]; float forkOff_ = 0;
+    float mass_ = 0, balance_ = 0, sag_[2]{}, k_[2]{}, preload_[2]{}, comp_[2]{}, reb_[2]{}; Vec3 invI_, I_, head_, headAxis_, wc_[2], axis_[2]; float forkOff_ = 0, leanMax_ = 50 * DEG;
     float thr_ = 0, bf_ = 0, br_ = 0, lean_ = 0, body_ = 0, clutchPos_ = 0, limT_ = 0, tcCut_ = 1, absRel_[2] = {1, 1}, gripTime_ = 0; Vec3 gBody_{0, GRAV, 0}; bool shiftHeld_ = false; float autoShiftHold_ = 0; int pendingGear_ = 0;
     Tyre tyre_ = Tyre::Sport;
 };

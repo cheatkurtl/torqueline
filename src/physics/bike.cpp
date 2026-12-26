@@ -77,6 +77,7 @@ float Bike::gearRatio(int g) const { return g < 1 || g > (int)spec.gears.size() 
 float Bike::lean() const { return std::atan2(rotate(s.q, {1, 0, 0}).y, rotate(s.q, {0, 1, 0}).y); }
 float Bike::pitch() const { return std::asin(clampf(rotate(s.q, {0, 0, 1}).y, -1, 1)); }
 float Bike::heading() const { Vec3 f = rotate(s.q, {0, 0, 1}); return std::atan2(f.x, f.z); }
+float Bike::stickForCurvature(float k) const { float v = std::fabs(forwardSpeed()), w = smooth(2.2f, 5.5f, v); float hi = std::atan(v * v * k / GRAV) / (std::max(leanMax_, .3f) * lerpf(.35f, 1.f, smooth(3, 12, v))), lo = std::atan(k * spec.wheelbase) / (spec.steerLock * DEG * lerpf(1, .45f, sat(v / 5))); return clampf(lerpf(lo, hi, w), -1, 1); }
 Vec3 Bike::localWheelCenter(int w, float x) const { return wc_[w] + axis_[w] * (x - sag_[w]); }
 
 void Bike::step(const Controls& in, const IGround& world, float dt) {
@@ -194,7 +195,7 @@ void Bike::step(const Controls& in, const IGround& world, float dt) {
     // --- rider: balance through steering. The rider asks for a roll acceleration, works out the front tyre force that produces it, and points the wheel there.
     float steerTgt = 0; const float h = spec.cgHeight, wHi = smooth(2.2f, 5.5f, std::fabs(vLong)), maxLean = 62 * DEG;
     const bool fg = W[0].grounded, rg = W[1].grounded; Vec3 fh = normalize(Vec3{R.z.x, 0, R.z.z}, {0, 0, 1}), lh = cross({0, 1, 0}, fh); float phiD = dot(s.omega, fh);
-    float gripLim = std::atan((fg ? std::min(mu[0], mu[1]) : mu[1]) * (st[0] == &kSurf[SURF_ASPHALT] ? .96f : .92f)); float phiT = clampf(lean_ * std::min(maxLean, gripLim), -maxLean, maxLean) * lerpf(.35f, 1.f, smooth(3, 12, v));
+    float gripLim = std::atan((fg ? std::min(mu[0], mu[1]) : mu[1]) * (st[0] == &kSurf[SURF_ASPHALT] ? .96f : .92f)); leanMax_ = std::min(maxLean, gripLim); float phiT = clampf(lean_ * leanMax_, -maxLean, maxLean) * lerpf(.35f, 1.f, smooth(3, 12, v));
     if (!crashed) {
         float kp = 34, kd = 9.5f, phiA = clampf(kp * (phiT - phi) - kd * phiD, -26, 26);
         if (fg && vLong > .5f) {
