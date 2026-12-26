@@ -34,7 +34,7 @@ public:
     const Obstacle* obstaclesNear(float x, float z, int& n) const;
     Vec3 respawnPoint(Vec3 p, float& heading) const; int findEvent(const std::string& id) const;
     float wet = 0; std::vector<float> H; std::vector<int16_t> road; /* RG16: lateral, edge */ std::vector<uint8_t> roadInfo; /* RGBA8: cos sin type wear */ std::vector<uint8_t> splat; /* RGBA8 2048: rock dirt sand forest */
-    Inset inset[INSET_COUNT]; std::vector<Path> paths; std::vector<Obstacle> obs; std::vector<EventDef> events; std::vector<std::vector<Vec3>> trialSections; std::vector<uint8_t> mapRGB; int mapN = 512; Vec3 spawn; float spawnHeading = 0; double genSeconds = 0; uint32_t seed = 7;
+    Inset inset[INSET_COUNT]; std::vector<Path> paths; std::vector<Obstacle> obs; std::vector<EventDef> events; std::vector<std::vector<Vec3>> trialSections; std::vector<uint8_t> mapRGB; int mapN = 1024; Vec3 spawn; float spawnHeading = 0; double genSeconds = 0; uint32_t seed = 7;
 private:
     std::vector<float> hmax[8], hmin[8]; std::vector<std::vector<int>> obsGrid; std::vector<Obstacle> obsFlat; std::vector<int> obsStart; 
     float natural(float x, float z) const; void bakePath(const Path& p, float blend, std::vector<float>& dist); void buildObsGrid(); Path route(const std::string& name, std::vector<Vec2> nodes, uint8_t type) const; Path loop(const std::string& name, const std::vector<Vec2>& cp, Vec2 c, uint8_t type) const; void finishPath(Path& p, float smoothLen, float maxGrade) const;
