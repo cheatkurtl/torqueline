@@ -2,6 +2,8 @@
 
 Open-World-Motorradsimulation für Windows und Linux. Eigene C++17-Engine ohne Fremdbibliotheken: Alles, vom Reifenmodell über die Landschaft bis zum Motorklang, entsteht zur Laufzeit aus Code.
 
+**[Neueste Version herunterladen](https://github.com/cheatkurtl/torqueline/releases/latest)** (Windows x64 und Linux x64)
+
 ![Rennen auf dem Ringkurs Falkenau](docs/images/ring.jpg)
 
 | | |
@@ -20,7 +22,7 @@ Open-World-Motorradsimulation für Windows und Linux. Eigene C++17-Engine ohne F
 
 ## Starten
 
-Fertige Pakete stehen unter *Releases*, Entwicklungsstände unter *Actions*.
+Fertige Pakete stehen unter [Releases](https://github.com/cheatkurtl/torqueline/releases/latest), Entwicklungsstände unter [Actions](https://github.com/cheatkurtl/torqueline/actions).
 
 - **Windows 10/11 x64:** ZIP entpacken, `torqueline.exe` starten.
 - **Linux x64** (glibc 2.35 oder neuer, X11 oder XWayland, ALSA oder PipeWire-ALSA): `tar xzf torqueline-*-linux-x64.tar.gz`, dann `./torqueline`.
