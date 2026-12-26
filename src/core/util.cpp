@@ -30,7 +30,17 @@ namespace tl {
 static FILE* gLog = nullptr;
 static std::mutex gLogM;
 
-static fs::path P(const std::string& s) { return fs::u8path(s); }
+static fs::path P(const std::string& s) { // paths are UTF-8; text from argv may still be in the system code page
+    try {
+        return fs::u8path(s);
+    } catch (...) {
+    }
+    try {
+        return fs::path(s);
+    } catch (...) {
+        return {};
+    }
+}
 
 static FILE* openFile(const std::string& p, const char* mode) {
 #ifdef _WIN32
@@ -106,7 +116,8 @@ std::vector<std::string> listDir(const std::string& p, bool dirs, const char* ex
     std::vector<std::string> r;
     std::error_code e;
     for (auto it = fs::directory_iterator(P(p), e); !e && it != fs::directory_iterator(); it.increment(e)) {
-        if (it->is_directory() != dirs)
+        std::error_code q;
+        if (it->is_directory(q) != dirs)
             continue;
         if (*ext && it->path().extension() != ext)
             continue;
@@ -134,14 +145,16 @@ std::string exeDir() {
 std::string userDir() {
     static std::string dir = [] {
         std::string d;
-        if (const char* h = getenv("TORQUELINE_HOME"))
-            d = h;
 #ifdef _WIN32
+        if (const wchar_t* h = _wgetenv(L"TORQUELINE_HOME"))
+            d = fs::path(h).u8string();
         if (d.empty()) {
             const wchar_t* a = _wgetenv(L"APPDATA");
             d = a ? (fs::path(a) / "Torqueline").u8string() : exeDir() + "/user";
         }
 #else
+        if (const char* h = getenv("TORQUELINE_HOME"))
+            d = h;
         if (d.empty()) {
             const char* x = getenv("XDG_DATA_HOME");
             const char* h = getenv("HOME");

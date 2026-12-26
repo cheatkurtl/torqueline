@@ -38,18 +38,8 @@ int main(int argc, char** argv) {
     if (only && !strcmp(only, "rest")) {
         keep.playerIsAi = true;
         keep.startEvent(w.findEvent("mx_tt"), bikes[0], {}, {}, .5f);
-        for (int i = 0; i < 2000; i++) {
+        for (int i = 0; i < 2000; i++)
             keep.step({}, .02);
-            auto& a = keep.agents[0];
-            for (auto& x : keep.events)
-                if (x.agent == 0 && (x.type == SimEv::Crash || x.type == SimEv::Reset))
-                    printf("t %.1f s %.0f %s v %.1f lat %.1f\n", keep.time, a.s, x.type == SimEv::Crash ? "crash" : "reset",
-                           a.bike.speed(), a.lat);
-            keep.events.clear();
-            if (i % 200 == 0)
-                printf("t %.1f s %.0f v %.1f lean %.0f lat %.1f gear %d rpm %.0f\n", keep.time, a.s, a.bike.speed(),
-                       a.bike.lean() / DEG, a.lat, a.bike.s.gear, a.bike.s.rpm);
-        }
     }
     // "keys": a person on a keyboard. On/off keys, decisions every 0.1 s, 0.2 s reaction time, beginner and sport assists.
     if (!only || !strcmp(only, "keys"))
@@ -217,15 +207,25 @@ int main(int argc, char** argv) {
         writeFile(p, d.data(), d.size());
         CHECK(!q.load(p), "garbage accepted");
         remove(p.c_str());
-        double lg = 0, gg = 0; // lateral g is horizontal and matches the lean angle while cornering
-        for (auto& t : keep.telemetry.s)
-            if (t.speed > 8 && std::fabs(t.lean) > 15 && std::fabs(t.lean) < 50) {
-                lg += std::tan(std::fabs(t.lean) * DEG);
-                gg += t.lean > 0 ? t.gLat : -t.gLat;
+        { // lateral g is horizontal and matches the lean angle while cornering
+            Session g;
+            g.init(&w, &bikes);
+            g.playerIsAi = true;
+            g.startEvent(w.findEvent("ring_tt"), bikeFor(Category::Superbike), {}, {}, .6f);
+            g.agents[0].bike.assists.stability = 1;
+            for (int i = 0; i < 3500; i++) {
+                g.step({}, .02);
+                g.events.clear();
             }
-        printf("lateral g: %d samples, sum %.1f, from lean %.1f, rode %.0f m\n", (int)keep.telemetry.s.size(), gg, lg,
-               keep.agents[0].total);
-        CHECK(lg > 10 && gg > .7 * lg && gg < 1.3 * lg, "lateral g sum %.0f, from lean %.0f", gg, lg);
+            double lg = 0, gg = 0;
+            for (auto& t : g.telemetry.s)
+                if (t.speed > 8 && std::fabs(t.lean) > 15 && std::fabs(t.lean) < 55) {
+                    lg += std::tan(std::fabs(t.lean) * DEG);
+                    gg += t.lean > 0 ? t.gLat : -t.gLat;
+                }
+            printf("lateral g: sum %.0f, from lean %.0f, rode %.0f m\n", gg, lg, g.agents[0].total);
+            CHECK(lg > 300 && gg > .7 * lg && gg < 1.3 * lg, "lateral g sum %.0f, from lean %.0f", gg, lg);
+        }
         std::string c = userDir() + "/test_tmp.csv";
         CHECK(keep.telemetry.csv(c), "csv");
         readFile(c, d);
