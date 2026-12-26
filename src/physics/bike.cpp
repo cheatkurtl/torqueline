@@ -568,10 +568,14 @@ void Bike::step(const Controls& in, const IGround& world, float dt) {
     float te = thr;
     loadF_ = damp(loadF_, W[0].load, 7, dt);
     { // traction control: ease the throttle when the rear exceeds its useful slip
-        float ex = W[1].grounded ? W[1].slipLong / (2.2f + std::fabs(vLong) * st[1]->kappaPk * 1.35f) : 0;
+        const float rain =
+            st[1]->mu[0] > .7f ? wet : 0; // wet tarmac needs a tighter leash: past the peak the rear has no side grip left
+        float ex = W[1].grounded
+                       ? W[1].slipLong / (lerpf(2.2f, 1.4f, rain) + std::fabs(vLong) * st[1]->kappaPk * lerpf(1.35f, 1.1f, rain))
+                       : 0;
         if (W[1].grounded && W[1].slipLong > 0 && st[1]->mu[0] > .7f && std::fabs(phi) > .25f)
             ex = std::max(ex, W[1].sat * .95f); /* cornering: combined slip counts */
-        float target = assists.tc && ex > 1 ? clampf(1.75f - ex * .75f, .06f, 1) : 1;
+        float target = assists.tc && ex > 1 ? clampf(1 - (ex - 1) * lerpf(.75f, 1.6f, rain), .06f, 1) : 1;
         tcCut_ = damp(tcCut_, target, target < tcCut_ ? 60.f : 7.f, dt);
         te *= tcCut_;
     }
@@ -748,7 +752,8 @@ void Bike::step(const Controls& in, const IGround& world, float dt) {
             float pT = -body_ * 78 + assists.balance * clampf((clampf(vp * .75f, -.5f, .5f) - theta) * 210 - pr * 62, -170, 170);
             T.x -= pT;
         }
-        if (assists.stability > 0) { // safety net: past the angle the tyres can hold, the beginner aid catches the fall (squared: next to nothing in "Sport")
+        if (assists.stability >
+            0) { // safety net: past the angle the tyres can hold, the beginner aid catches the fall (squared: next to nothing in "Sport")
             float over = std::fabs(phi) - (leanMax_ + .09f);
             if (over > 0)
                 T.z -= sgn(phi) * assists.stability * assists.stability *

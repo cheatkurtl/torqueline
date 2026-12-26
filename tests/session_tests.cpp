@@ -131,6 +131,8 @@ int main(int argc, char** argv) {
             printf("wet %-9s %d riders, %d crashes in 100 s, %.0f to %.0f m\n", id, (int)s.agents.size(), crashes, lo, hi);
             CHECK(crashes <= 8, "%d crashes in the rain", crashes);
             CHECK(lo > 500, "slowest rider only %.0f m", lo);
+            if (!strcmp(id, "ring_race")) // litre bikes must get their power down too
+                CHECK(lo > .8f * hi, "field torn apart: %.0f to %.0f m", lo, hi);
             w.wet = 0;
         }
     for (auto& e : w.events) {
