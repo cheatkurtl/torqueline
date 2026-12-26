@@ -250,7 +250,7 @@ const Paint kPaint[PAINTS] = {{"Werk", {{}, {}, {}}},
                               {"Graphit und Limette", {{.045f, .05f, .06f}, {.02f, .02f, .022f}, {.45f, .85f, .08f}}},
                               {"Petrol und Sand", {{.01f, .20f, .22f}, {.05f, .06f, .07f}, {.80f, .66f, .42f}}},
                               {"Signalrot", {{.72f, .03f, .025f}, {.04f, .04f, .045f}, {.85f, .85f, .84f}}},
-                              {"Orange", {{.90f, .22f, .01f}, {.035f, .035f, .04f}, {.85f, .85f, .84f}}},
+                              {"Orange", {{.93f, .15f, .005f}, {.035f, .035f, .04f}, {.85f, .85f, .84f}}},
                               {"Nachtblau", {{.015f, .05f, .24f}, {.75f, .75f, .74f}, {.90f, .62f, .05f}}},
                               {"Eisweiß", {{.80f, .82f, .84f}, {.05f, .06f, .08f}, {.03f, .35f, .62f}}},
                               {"Waldgrün", {{.02f, .16f, .05f}, {.05f, .05f, .05f}, {.85f, .80f, .62f}}},
@@ -893,6 +893,8 @@ void App::build(Frame& f, float dt) {
         }
         bool mine = &v == &me;
         for (int i = 0; i < RIDER_MATS; i++) {
+            if (scr_ == Scr::Garage) // the machine alone, nothing in front of it
+                break;
             if (mine && onb && (i == 2 || (cam_.mode == CAM_HELMET && i < 2)))
                 continue;
             mi.m = v.anim.pose.m[i];

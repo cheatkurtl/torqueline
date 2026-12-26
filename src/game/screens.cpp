@@ -736,6 +736,8 @@ void App::bikeCard(float x, float y, float w) {
 }
 
 void App::garage() {
+    if (cl_.nohud) // pictures of the machine only
+        return;
     ui_.gradH(0, 0, ui_.W * .5f, ui_.H, {.008f, .010f, .016f, .75f}, {.008f, .010f, .016f, 0});
     const BikeSpec& now = bikeSpec(cfg_.bike);
     std::vector<std::string> brands;

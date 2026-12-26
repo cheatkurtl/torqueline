@@ -45,7 +45,7 @@ static MeshData buildWheel(const BikeSpec& s, int w) {
     m.lathe({}, X, t, RUBBER, 64);
     if (knob) {
         int n = s.tyre == Tyre::Trial ? 54 : 44;
-        float kh = s.tyre == Tyre::Trial ? .006f : .010f;
+        float kh = s.tyre == Tyre::Trial ? .006f : .0135f;
         for (int i = 0; i < n; i++)
             for (int k = 0; k < 5; k++) {
                 if (s.tyre != Tyre::Trial && ((i + k) & 1))
@@ -59,7 +59,7 @@ static MeshData buildWheel(const BikeSpec& s, int w) {
                 b.x = cross(b.y, b.z);
                 Mat km = RUBBER;
                 km.c = {.21f, .21f, .215f};
-                m.box(b, rd * rad + X * x + out * (kh * .5f), {bead * .19f, kh, PI * R / n * .62f}, km);
+                m.box(b, rd * rad + X * x + out * (kh * .5f), {bead * .20f, kh, PI * R / n * .56f}, km, .0025f);
             }
     } else
         for (int i = 0; i < 26; i++)
@@ -283,9 +283,21 @@ BikeModel buildBike(const Bike& bk) {
         l.cyl(lq + ax * -.02f, lq + ax * (usd ? .38f : .34f), usd ? .0215f : .026f, usd ? .0215f : .026f, usd ? inner : outer,
               16);
         l.box(basisZ(fwdP, ax), lq + ax * -.005f, {.022f, .042f, .032f}, ALU, .01f);
-        if (dirt || tr)
-            l.loft({{-.028f, .13f, .012f, .15f, 4, k * (fx + .002f)}, {.030f, .13f, .030f, .15f, 4, k * (fx + .002f)}},
-                   paint(mx ? 2 : 1), 12);
+        if (dirt || tr) {
+            const int A = 12, B = 13;
+            std::vector<Vec3> gp;
+            for (int i = 0; i < A; i++) {
+                const float v = i / (A - 1.f), h = lerpf(-.030f, .335f, v), rr = lerpf(.046f, .036f, smooth(0, .7f, v)) + .006f * std::sin(v * PI);
+                for (int j = 0; j < B; j++) {
+                    const float a = lerpf(-1.75f, 1.75f, j / (B - 1.f)) * (1 - .30f * smooth(.75f, 1, v)); // 0 = straight ahead
+                    gp.push_back(lq + ax * h + fwdP * (std::cos(a) * rr * 1.12f + .004f) + Vec3{std::sin(a) * rr, 0, 0});
+                }
+            }
+            const Mat gm = paint(mx ? 2 : 1, .32f);
+            l.grid(gp, A, B, false, false, [&](int, int) { return gm; });
+            l.grid(gp, A, B, false, false, [&](int, int) { return gm; }, true);
+            l.box(basisZ(fwdP, ax), lq + ax * .20f + fwdP * .046f, {.012f, .070f, .0015f}, paint(3, .35f), .001f);
+        }
         bool cal = !(dirt || tr) || k > 0;
         if (cal) {
             Vec3 cp = lq + fwdP * -.075f + ax * (tr ? .05f : .085f) + Vec3{-k * .012f, 0, 0};
@@ -387,10 +399,12 @@ BikeModel buildBike(const Bike& bk) {
         auto pt = [&](float t, float) {
             return paint(t > .86f && mx ? 3 : 1, .35f);
         };
-        f.loft({{z0 - .20f, y0 - .02f, .048f, .010f, 3},
-                {z0 - .02f, y0 + .022f, .070f, .016f, 3},
-                {z0 + .20f, y0 + .012f, .068f, .014f, 3},
-                {z0 + .46f, y0 - .055f, .036f, .007f, 3}},
+        f.loft({{z0 - .22f, y0 - .035f, .050f, .014f, 3},
+                {z0 - .10f, y0 + .008f, .066f, .022f, 2.6f},
+                {z0 + .02f, y0 + .026f, .078f, .024f, 2.4f},
+                {z0 + .20f, y0 + .016f, .076f, .021f, 2.4f},
+                {z0 + .36f, y0 - .022f, .062f, .015f, 2.6f},
+                {z0 + .47f, y0 - .062f, .040f, .007f, 3}},
                paint(1), 16, true, pt, 4);
     } else {
         float R = Rf + .022f;
@@ -448,6 +462,8 @@ BikeModel buildBike(const Bike& bk) {
     float ey = tr ? .37f : .39f, et = .455f;
     Vec3 ec = P(0, ey, et);
     Mat eb = two ? CAST : DARKMET;
+    if (dirt)
+        eb.c = {.60f, .60f, .61f};
     c.loft({{ec.z - .20f, ec.y + .02f, .085f, .070f, 3.2f},
             {ec.z - .10f, ec.y + .01f, .115f, .105f, 3.2f},
             {ec.z + .06f, ec.y - .005f, .118f, .108f, 3.2f},
@@ -471,7 +487,23 @@ BikeModel buildBike(const Bike& bk) {
     float cwid = nc == 1 ? .062f : nc == 2 ? .110f : nc == 3 ? .155f : .185f, chh = tr ? .20f : nc == 1 ? .27f : .225f;
     Vec3 cb = ec + Vec3{0, .075f, .055f};
     int fins = two || nc == 1 ? 6 : 4;
-    for (int i = 0; i < fins; i++)
+    if (dirt) { // water-cooled: smooth jacket, head with bolts, hose to the radiator, intake with boot
+        c.box(basisZ(cd, {1, 0, 0}), cb + cd * (chh * .30f), {.064f, .070f, chh * .26f}, CAST, .022f);
+        for (int k = -1; k <= 1; k += 2) {
+            for (int q = -1; q <= 1; q += 2)
+                c.cyl(cb + cd * (chh * .96f) + Vec3{k * .042f, 0, q * .040f}, cb + cd * (chh * 1.03f) + Vec3{k * .042f, 0, q * .040f}, .007f, .007f, STEEL, 6);
+            c.tube({cb + cd * (chh * .90f) + Vec3{k * .03f, 0, .05f}, cb + cd * (chh * 1.0f) + Vec3{k * .055f, .02f, .12f}, P(k * .082f, seat - .11f, .70f)}, .0125f, BLACK, 10);
+        }
+        const Vec3 in = cb + cd * (chh * (two ? .22f : .74f)) + Vec3{0, 0, -.06f};
+        c.cyl(in, in + Vec3{0, .012f, -.045f}, .026f, .028f, BLACK, 16);
+        c.cyl(in + Vec3{0, .012f, -.045f}, in + Vec3{0, .024f, -.10f}, .031f, .031f, ALU, 16);
+        c.cyl(in + Vec3{0, .024f, -.10f}, in + Vec3{0, .045f, -.17f}, .030f, .040f, BLACK, 16);
+        // clutch and ignition cover: stepped rings, not a flat lid; skid plate below
+        for (int k = -1; k <= 1; k += 2)
+            for (int q = 0; q < 3; q++)
+                c.cyl(ec + Vec3{k * (.146f + q * .004f), -.01f, .06f}, ec + Vec3{k * (.152f + q * .004f), -.01f, .06f}, .074f - q * .017f, .070f - q * .017f, q == 1 ? DARKMET : BLACK, 32);
+    }
+    for (int i = 0; i < (dirt ? 0 : fins); i++)
         c.box(basisZ(cd, {1, 0, 0}), cb + cd * (.02f + i * chh * .52f / fins), {.066f, cwid, .0065f}, CAST, .003f);
     c.box(basisZ(cd, {1, 0, 0}), cb + cd * (chh * .28f), {.055f, cwid - .008f, chh * .30f}, eb, .012f);
     c.box(basisZ(cd, {1, 0, 0}), cb + cd * (chh * .76f), {.068f, cwid + .004f, chh * .20f}, two ? CAST : BLACK, .016f);
@@ -589,12 +621,12 @@ BikeModel buildBike(const Bike& bk) {
     }
     if (!tr) {
         for (int k = -1; k <= 1; k += dirt ? 2 : 4) {
-            float rx = dirt ? k * .105f : 0;
+            float rx = dirt ? k * .082f : 0;
             Mat rad = BLACK;
             rad.rough = .75f;
             Mat3 rr = toMat3(axisAngle({1, 0, 0}, -.18f));
-            Vec3 rc = dirt ? P(rx, seat - .20f, .72f) : P(0, .52f, .735f);
-            Vec3 hh = dirt ? Vec3{.052f, .115f, .016f} : Vec3{.17f, .12f, .016f};
+            Vec3 rc = dirt ? P(rx, seat - .185f, .715f) : P(0, .52f, .735f);
+            Vec3 hh = dirt ? Vec3{.052f, .092f, .016f} : Vec3{.17f, .12f, .016f};
             c.box(rr, rc, hh, ALU, .005f);
             for (int i = 0; i < 9; i++)
                 c.box(rr, rc + rr.y * ((i - 4) * hh.y * .21f) + rr.z * .0165f, {hh.x * .94f, hh.y * .06f, .001f}, rad);
@@ -635,10 +667,10 @@ BikeModel buildBike(const Bike& bk) {
         c.cyl(P(0, seat + .012f, .66f), P(0, seat + .040f, .67f), .030f, .028f, p3, 16);
         Mat sg = SEATM;
         c.loft(
-            {{Z(-.06f), Y(seat - .005f), .062f, .022f, 3},
-             {Z(.10f), Y(seat - .012f), .078f, .034f, 3},
-             {Z(.32f), Y(seat - .022f), .070f, .036f, 3},
-             {Z(.52f), Y(seat - .006f), .056f, .034f, 3},
+            {{Z(-.055f), Y(seat + .004f), .060f, .020f, 3},
+             {Z(.06f), Y(seat - .012f), .080f, .042f, 2.8f},
+             {Z(.30f), Y(seat - .034f), .072f, .050f, 2.8f},
+             {Z(.52f), Y(seat - .012f), .058f, .044f, 2.8f},
              {Z(.68f), Y(seat + .026f), .040f, .018f, 3}},
             sg, 18, true, [&](float t, float a) { return !en && std::sin(a) > .55f && std::fmod(t * 16, 1.f) < .22f ? p3 : sg; }, 6);
         // Own body design: shroud over the radiator, a slim side panel with a number field, two-tone graphics.
@@ -662,7 +694,7 @@ BikeModel buildBike(const Bike& bk) {
             panel(c, O({{.60f, -.080f}, {.74f, -.090f}, {f0 - .05f, -.150f * d}, {.76f, -.185f * d}, {.69f, -.200f * d}}), k, over, .0035f, p2);
             panel(c, O({{.63f, -.045f}, {.76f, -.062f}, {f0 - .06f, -.118f * d}, {.73f, -.082f}}), k, over, .0035f, p3);
             // side panel and airbox cover
-            panel(c, O({{-.06f, -.012f + E.tail}, {.10f, -.045f}, {.30f, -.060f}, {.47f, -.085f}, {.475f, -.150f}, {.41f, -.265f}, {.30f, -.300f}, {.19f, -.235f}, {.04f, -.105f}}),
+            panel(c, O({{-.06f, -.012f + E.tail}, {.10f, -.045f}, {.30f, -.060f}, {.535f, -.070f}, {.540f, -.135f}, {.43f, -.262f}, {.30f, -.300f}, {.19f, -.235f}, {.04f, -.105f}}),
                   k, wide, .012f, p1);
             panel(c, O({{.06f, -.070f}, {.20f, -.078f}, {.33f, -.090f}, {.31f, -.215f}, {.24f, -.225f}, {.13f, -.150f}}), k,
                   [&](float z, float y) { return wide(z, y) + .0105f; }, .003f, p3);
@@ -670,8 +702,8 @@ BikeModel buildBike(const Bike& bk) {
                   [&](float z, float y) { return wide(z, y) + .0105f; }, .003f, p2);
             // frame guard, louvres in front of the radiator, bolts
             panel(c, O({{.36f, -.330f}, {.44f, -.300f}, {.475f, -.420f}, {.43f, -.560f}, {.36f, -.540f}}), k, [&](float, float) { return .104f; }, .008f, BLACK);
-            for (int i = 0; i < 5; i++)
-                c.box(toMat3(axisAngle({1, 0, 0}, -.18f)), P(k * .105f, seat - .115f - i * .042f, .752f), {.050f, .004f, .012f}, BLACK, .002f);
+            for (int i = 0; i < 4; i++)
+                c.box(toMat3(axisAngle({1, 0, 0}, -.18f)), P(k * .084f, seat - .115f - i * .042f, .748f), {.046f, .004f, .012f}, BLACK, .002f);
             for (auto& q : {PanelPt{.67f, -.030f}, PanelPt{.67f, -.285f}, PanelPt{.44f, -.090f}})
                 c.sphere(P(k * (wide(Z(q.z), 0) + .013f), seat + q.y * (q.y < -.2f ? d : 1), q.z), {.004f, .007f, .007f}, STEEL, 8, 5);
             Mat3 nb;
@@ -680,25 +712,28 @@ BikeModel buildBike(const Bike& bk) {
             nb.z = {(float)k, 0, 0};
             if (mx || sm)
                 c.digits(s.number, nb, P(k * (wide(Z(.2f), 0) + .0165f), seat - .135f, .215f), .085f, INK);
+            else if (const size_t nd = s.family.find_first_not_of("0123456789"); nd >= 2 && nd <= 4) // capacity class from the model name
+                c.digits(s.family.substr(0, nd), nb, P(k * (wide(Z(.2f), 0) + .0165f), seat - .125f, .225f), .058f, INK);
         }
         if (en) { // side stand, folded up; plate holder and indicators under the tail
             c.tube({P(.105f, .335f, .36f), P(.135f, .355f, .20f), P(.150f, .345f, .08f)}, .010f, ALU, 8);
             c.box(P(.152f, .343f, .06f), {.020f, .006f, .024f}, ALU, .003f);
-            c.loft({{Z(-.215f), Y(seat - .075f), .018f, .006f, 3}, {Z(-.13f), Y(seat + .008f), .030f, .008f, 3}}, BLACK, 10);
+            c.loft({{Z(-.215f), Y(seat - .085f), .020f, .007f, 3}, {Z(-.155f), Y(seat + .002f + E.tail), .032f, .012f, 3}}, BLACK, 10);
             c.box(toMat3(axisAngle({1, 0, 0}, .45f)), P(0, seat - .125f, -.225f), {.060f, .058f, .003f}, PLATE, .003f);
             for (int k = -1; k <= 1; k += 2) {
                 c.cyl(P(k * .028f, seat - .035f, -.165f), P(k * .080f, seat - .035f, -.17f), .005f, .005f, BLACK, 6);
                 c.sphere(P(k * .092f, seat - .035f, -.17f), {.015f, .010f, .012f}, ORANGE, 10, 6);
             }
         }
-        c.loft({{Z(-.23f), Y(seat + .052f + E.tail), .030f, .006f, 3},
-                {Z(-.10f), Y(seat + .026f + E.tail * .6f), .062f * E.slim, .013f, 3},
+        c.loft({{Z(-.205f), Y(seat + .044f + E.tail), .040f, .008f, 3},
+                {Z(-.10f), Y(seat + .022f + E.tail * .6f), .066f * E.slim, .021f, 2.6f},
                 {Z(.06f), Y(seat - .020f), .075f, .018f, 3},
                 {Z(.20f), Y(seat - .055f), .070f, .018f, 3}},
                p1, 16, true, nullptr, 4);
         tailp = P(0, seat + .02f, -.16f);
         if (en || sm) {
-            c.box(P(0, seat + .004f, -.175f), {.035f, .012f, .018f}, TAILL, .005f);
+            c.loft({{Z(-.196f), Y(seat + .020f + E.tail), .030f, .014f, 3}, {Z(-.10f), Y(seat - .004f + E.tail * .6f), .044f, .020f, 3}}, BLACK, 14);
+            c.box(P(0, seat + .020f + E.tail, -.198f), {.026f, .009f, .006f}, TAILL, .004f);
         }
         for (int k = -1; k <= 1; k += 2)
             c.loft({{Z(.42f), Y(ey - .13f), .055f, .012f, 3, k * .045f}, {Z(.62f), Y(ey - .10f), .050f, .012f, 3, k * .04f}},
