@@ -97,7 +97,7 @@ static float jumpProfile(float s, float L, int kind) { // height over distance f
     float t = s / L; if (t <= 0 || t >= 1) return 0; switch (kind) {
     case 0: { float up = std::min(7.5f, L * .3f), dn = std::min(10.f, L * .38f), h = std::min(2.4f, L * .085f); return h * smooth(0, up, s) * smooth(L, L - dn, s); }                          // tabletop
     case 1: { float h = 1.9f; return h * (smooth(0, 6.2f, s) * smooth(10.2f, 7.4f, s) + smooth(L - 11.5f, L - 8.2f, s) * smooth(L, L - 7.5f, s) * 1.02f); }                                       // double
-    case 2: { float e = smooth(0, 6, s) * smooth(L, L - 6, s); return .52f * e * (1 - std::cos(s * 2 * PI / 4.6f)) * .5f * 1.5f; }                                                                    // whoops
+    case 2: { float e = smooth(0, 6, s) * smooth(L, L - 6, s); return .46f * e * (1 - std::cos(s * 2 * PI / 4.8f)) * .5f; }                                                                    // whoops
     case 3: { float h = 1.5f; return h * smooth(0, 6, s) * (.55f + .45f * smooth(L * .55f, L * .7f, s)) * smooth(L, L - 9, s) * 1.35f; }                                                             // step-up
     case 4: { float e = smooth(0, 5, s) * smooth(L, L - 5, s); return .95f * e * (1 - std::cos(s * 2 * PI / 9.f)) * .5f; }                                                                            // rollers
     default: { float h = 2.1f; return h * smooth(0, 7, s) * smooth(L, L - 11, s); } } }                                                                                                                      // finish-line table
