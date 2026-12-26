@@ -41,8 +41,8 @@ jobs:
         run: |
           mkdir -p run shots && tar xzf dist/*.tar.gz -C run --strip-components=1
           export TORQUELINE_HOME="$PWD/home"
-          xvfb-run -a -s "-screen 0 1280x720x24" timeout 900 run/torqueline --smoke --quality 0 --size 640x360 --mute
-          xvfb-run -a -s "-screen 0 1280x720x24" timeout 300 run/torqueline --event ring_race --ai --at 20 --quality 1 --size 960x540 --mute --shot shots/linux_ring.png
+          xvfb-run -a -s "-screen 0 1280x720x24" timeout 600 run/torqueline --smoke --hidden --quality 0 --size 320x180 --mute
+          xvfb-run -a -s "-screen 0 1280x720x24" timeout 300 run/torqueline --event ring_race --ai --at 20 --quality 0 --size 960x540 --mute --shot shots/linux_ring.png
           ldd run/torqueline
       - uses: actions/upload-artifact@v4
         if: always() && runner.os == 'Linux'
