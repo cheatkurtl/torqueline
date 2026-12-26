@@ -24,6 +24,12 @@ enum Action {
     A_LOOK,
     A_MAP,
     A_TELE,
+    A_TUP,
+    A_TDOWN,
+    A_TLEFT,
+    A_TRIGHT,
+    A_FLIPB,
+    A_FLIPF,
     A_COUNT
 };
 

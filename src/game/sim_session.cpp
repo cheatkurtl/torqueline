@@ -330,6 +330,80 @@ void Session::finishPlayer() {
     events.push_back({SimEv::Finish, 0, (float)result.medal});
 }
 
+// Turns the trick stick into a body position. Down = wheelie, up = stoppie; once up, any direction keeps it up and picks the variant.
+void Session::poseTrick(Agent& a, Controls& c, float dt) {
+    Bike& b = a.bike;
+    BikeState& s = b.s;
+    const int sec = stickSector(c.trickX, c.trickY);
+    const bool f = s.wheel[0].grounded, r = s.wheel[1].grounded;
+    const float v = b.forwardSpeed(), help = b.assists.trick;
+    if (s.crash != Crash::None) {
+        mode_ = TrickMode::None;
+        s.trick = 0;
+        return;
+    }
+    int want = TK_NONE;
+    if (!f && !r) {
+        mode_ = TrickMode::Air;
+        const float left = b.timeToLand(*w_);
+        if (s.airTime > .08f && !(help >= .5f && left < .30f)) // with help the rider is back on the pegs in time
+            want = trickFor(TrickMode::Air, sec, c.trickMod);
+    } else {
+        if (mode_ == TrickMode::Air) {
+            if (s.trick && modeT_ > .22f && help < .5f)
+                s.crash = Crash::Impact; // landed without hands or feet where they belong
+            mode_ = TrickMode::None;
+        }
+        if (sec < 0)
+            mode_ = TrickMode::None;
+        else if (mode_ == TrickMode::None && v > 1.2f)
+            mode_ = sec >= 3 && sec <= 5 ? TrickMode::Wheelie : sec == 7 || sec <= 1 ? TrickMode::Stoppie : TrickMode::Cruise;
+        if (mode_ == TrickMode::Stoppie && v < 2.2f)
+            mode_ = TrickMode::None;
+        const bool freeWheelie = !f && r && b.pitch() > 12 * DEG && c.body < -.5f; // held the classic way with weight and throttle
+        if (mode_ == TrickMode::Wheelie || (freeWheelie && mode_ == TrickMode::Cruise)) {
+            if (mode_ == TrickMode::Wheelie) {
+                c.wheelie = true;
+                c.body = -1;
+                c.brakeF = 0;
+                c.throttle = std::max(c.throttle, v < 17 ? .62f : .40f);
+            }
+            if (!f && b.pitch() > 14 * DEG)
+                want = trickFor(TrickMode::Wheelie, sec, false);
+        } else if (mode_ == TrickMode::Stoppie) {
+            c.stoppie = true;
+            c.body = .8f;
+            c.throttle = 0;
+            c.brakeF = std::max(c.brakeF, r ? .62f : .30f);
+            if (!r && b.pitch() < -9 * DEG)
+                want = trickFor(TrickMode::Stoppie, sec, false);
+        } else if (mode_ == TrickMode::Cruise && f && r && v > 4)
+            want = trickFor(TrickMode::Cruise, sec, false);
+    }
+    if (want != s.trick) {
+        s.trick = (uint8_t)want;
+        modeT_ = 0;
+    } else
+        modeT_ += dt;
+}
+
+void Session::bank() {
+    TrickState& t = tricks;
+    float p = t.combo * std::max(1, t.mult);
+    t.score += p;
+    if (phase != Phase::Finished)
+        banked_ += p;
+    t.bestCombo = std::max(t.bestCombo, p);
+    events.push_back({SimEv::Trick, 0, p, agents[0].bike.s.pos, "Combo"});
+    t.combo = 0;
+    t.mult = 0;
+    t.last = -1;
+    t.used = 0;
+    t.flipsUsed = 0;
+    t.chain.clear();
+    t.label.clear();
+}
+
 void Session::trick(float dt) {
     TrickState& t = tricks;
     const Bike& b = agents[0].bike;
@@ -338,16 +412,27 @@ void Session::trick(float dt) {
     Vec3 fw = rotate(s.q, {0, 0, 1});
     bool f = s.wheel[0].grounded, r = s.wheel[1].grounded;
     if (s.crash != Crash::None) {
-        if (t.combo > 0) {
-            events.push_back({SimEv::Trick, 0, -t.combo, s.pos, "Combo verloren"});
-        }
-        t.combo = 0;
-        t.mult = 0;
-        t.wheelie = t.stoppie = t.drift = t.burnout = t.air = 0;
-        t.last = -1;
-        t.label.clear();
+        if (t.combo + t.pending > 0)
+            events.push_back({SimEv::Trick, 0, -(t.combo + t.pending), s.pos, "Combo verloren"});
+        TrickState n; // keep only what is already safe
+        n.score = t.score;
+        n.bestWheelie = t.bestWheelie;
+        n.bestStoppie = t.bestStoppie;
+        n.bestAir = t.bestAir;
+        n.bestCombo = t.bestCombo;
+        t = n;
         return;
     }
+    auto link = [&](const std::string& name, bool fresh) { // a new element: longer chain, higher multiplier
+        t.mult = std::min(t.mult + (fresh ? 1 : 0), 20);
+        t.mult = std::max(t.mult, 1);
+        if (t.chain.empty() || t.chain.back() != name)
+            t.chain.push_back(name);
+        if (t.chain.size() > 6)
+            t.chain.erase(t.chain.begin());
+        t.label = name;
+        t.idle = 0;
+    };
     float slope = r ? std::asin(clampf(dot(s.wheel[1].normal, normalize(Vec3{fw.x, 0, fw.z})), -1, 1)) : 0,
           rel = b.pitch() + slope;
     int cur = -1;
@@ -378,50 +463,106 @@ void Session::trick(float dt) {
         cur = 3;
         gain = 70;
     }
+    const TrickDef& d = trickDef(s.trick);
+    const uint32_t bit = 1u << s.trick;
+    if (s.trick != t.cur) {
+        t.cur = s.trick;
+        t.held = 0;
+    }
+    if (s.trick) {
+        float was = t.held;
+        t.held += dt;
+        const float worth = t.used & bit ? .5f : 1.f; // repeating yourself pays half
+        if (!f && !r) {
+            if (was < .25f && t.held >= .25f) { // long enough to count as shown
+                t.pending += d.base * worth;
+                t.jumpTricks |= bit;
+                t.label = d.name;
+            }
+            if (t.held > .25f)
+                t.pending += d.rate * worth * dt;
+        } else {
+            if (was < .35f && t.held >= .35f) {
+                t.combo += d.base * worth;
+                link(d.name, !(t.used & bit));
+                t.used |= bit;
+            }
+            if (t.held > .35f) {
+                t.combo += d.rate * worth * dt;
+                t.idle = 0;
+            }
+        }
+    }
     if (!f && !r) {
         t.air += dt;
+        const Vec3 w = mulT(toMat3(s.q), s.omega);
         t.spin += length(s.omega) * dt;
+        t.rot -= w.x * dt; // + = backwards
+        Vec3 h{s.vel.x, 0, s.vel.z};
+        if (length(h) > 4 && rotate(s.q, {0, 1, 0}).y > .1f)
+            t.whip = std::max(t.whip, std::fabs(wrapPi(std::atan2(h.x, h.z) - b.heading())));
+        int n = (int)((std::fabs(t.rot) + 1.0f) / (2 * PI));
+        if (n > t.flips) {
+            t.flips = n;
+            t.pending += 1200.f * n;
+            t.label = std::string(n > 1 ? n > 2 ? "Dreifacher " : "Doppelter " : "") + (t.rot > 0 ? "Backflip" : "Frontflip");
+        }
     } else {
-        if (t.air > .55f) {
-            float pts = 160 * t.air * t.air + 60 * t.spin;
-            t.combo += pts;
-            t.mult = std::min(t.mult + 1, 10);
+        if (t.air > .45f) {
+            float pts = 160 * t.air * t.air + 40 * t.spin + t.pending;
             t.bestAir = std::max(t.bestAir, t.air);
             char q[48];
             snprintf(q, sizeof q, "Sprung %.1f s", t.air);
-            t.label = q;
-            events.push_back({SimEv::Trick, 0, pts, s.pos, q});
-            t.idle = 0;
+            bool any = false;
+            for (int i = 1; i < TK_COUNT; i++)
+                if (t.jumpTricks & (1u << i)) {
+                    link(trickDef(i).name, !(t.used & (1u << i)));
+                    any = true;
+                }
+            t.used |= t.jumpTricks;
+            if (t.flips) {
+                const int k = std::min(t.flips, 3) + (t.rot > 0 ? 0 : 3);
+                link(std::string(t.flips > 1 ? t.flips > 2 ? "Dreifacher " : "Doppelter " : "") +
+                         (t.rot > 0 ? "Backflip" : "Frontflip"),
+                     !(t.flipsUsed & (1 << k)));
+                t.flipsUsed |= 1 << k;
+                any = true;
+            }
+            if (t.whip > 32 * DEG) {
+                pts += 500 * t.whip;
+                link("Whip", !(t.flipsUsed & 256));
+                t.flipsUsed |= 256;
+                any = true;
+            }
+            if (!any)
+                link(q, t.last != 4);
+            t.combo += pts;
+            events.push_back({SimEv::Trick, 0, pts, s.pos, t.label});
             t.last = 4;
         }
-        t.air = 0;
-        t.spin = 0;
+        t.air = t.spin = t.rot = t.pending = t.whip = 0;
+        t.flips = 0;
+        t.jumpTricks = 0;
     }
     static const char* nm[] = {"Wheelie", "Stoppie", "Drift", "Burnout"};
     if (cur >= 0) {
         if (t.last != cur) {
-            t.mult = std::min(t.mult + 1, 10);
             t.last = cur;
             t.curDist = 0;
+            link(nm[cur], !(t.flipsUsed & (512 << cur)));
+            t.flipsUsed |= 512 << cur;
         }
         t.curDist += v * dt;
         t.combo += gain * dt;
-        t.label = nm[cur];
+        if (!s.trick)
+            t.label = nm[cur];
         t.idle = 0;
-    } else if (t.combo > 0 && (f || r)) {
+    } else if (t.combo > 0 && (f || r) && !(s.trick && t.held > .35f)) {
         t.idle += dt;
-        if (t.idle > 1.6f) {
-            float p = t.combo * std::max(1, t.mult);
-            t.score += p;
-            if (phase != Phase::Finished)
-                banked_ += p;
-            t.bestCombo = std::max(t.bestCombo, p);
-            events.push_back({SimEv::Trick, 0, p, s.pos, "Combo"});
-            t.combo = 0;
-            t.mult = 0;
+        if (t.idle > .5f && t.last >= 0 && t.last < 4)
             t.last = -1;
-            t.label.clear();
-        }
+        if (t.idle > COMBO_TIME)
+            bank();
     }
 }
 
@@ -556,11 +697,8 @@ void Session::rules(float dt) { // 100 Hz
             }
         }
     if (e && e->kind == EventKind::Stunt && phase == Phase::Running && clock >= 90) {
-        if (tricks.combo > 0) {
-            banked_ += tricks.combo * std::max(1, tricks.mult);
-            tricks.score += tricks.combo * std::max(1, tricks.mult);
-            tricks.combo = 0;
-        }
+        if (tricks.combo > 0)
+            bank();
         agents[0].finish = clock;
         finishPlayer();
     }
@@ -601,8 +739,11 @@ void Session::step(const Controls& player, double dt) {
                     c.throttle = 0;
                     c.brakeF = c.brakeR = .5f;
                 }
-            } else if (i == 0)
+            } else if (i == 0) {
                 c = pc_;
+                if (!cd)
+                    poseTrick(a, c, bdt);
+            }
             if (cd) {
                 c.lean = 0;
                 c.brakeF = c.brakeR = 1;

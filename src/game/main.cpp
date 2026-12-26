@@ -46,6 +46,8 @@ int main(int argc, char** argv) {
                 c.w = c.h = 0;
         } else if (a == "--hidden")
             c.hidden = true;
+        else if (a == "--trick")
+            c.trick = atoi(val(i));
         else if (a == "--ai")
             c.ai = true;
         else if (a == "--mute")

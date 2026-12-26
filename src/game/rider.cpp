@@ -1,6 +1,7 @@
 #include "rider.h"
 #include <algorithm>
 #include <cmath>
+#include "sim_tricks.h"
 
 namespace tl {
 using namespace dim;
@@ -26,6 +27,53 @@ static Mat3 bone(Vec3 a, Vec3 b, Vec3 front) {
     m.x = normalize(cross(m.y, front), {1, 0, 0});
     m.z = cross(m.x, m.y);
     return m;
+}
+
+// Trick poses in bike space. Anchor: 0 = where it normally is (grip / peg), 1 = relative to shoulder / hip, 2 = handlebar centre, 3 = seat.
+struct Limb {
+    int at;
+    Vec3 o;
+};
+
+struct TrickPose {
+    Vec3 hip; // offset from the seat
+    float lean;
+    Limb hand[2], foot[2]; // left, right
+};
+
+static Vec3 follow(Vec3 a, Vec3 b, float rate, float dt) { return lerp(b, a, std::exp(-rate * dt)); }
+
+static const TrickPose& trickPose(int id) {
+    static const Limb N{0, {}};
+    static const TrickPose P[TK_COUNT] = {
+        {{0, .1f, 0}, .3f, {N, N}, {N, N}},
+        /*superman   */ {{0, .55f, -.55f}, 1.38f, {N, N}, {{1, {.09f, .14f, -.83f}}, {1, {-.09f, .14f, -.83f}}}},
+        /*seat grab  */ {{0, .46f, -.92f}, 1.25f, {{3, {.11f, .05f, -.25f}}, {3, {-.11f, .05f, -.25f}}}, {{1, {.12f, .22f, -.80f}}, {1, {-.12f, .22f, -.80f}}}},
+        /*nac-nac    */ {{.14f, .30f, -.10f}, .55f, {N, N}, {N, {3, {.50f, .22f, -.62f}}}},
+        /*lazy boy   */ {{0, .14f, .06f}, -1.15f, {{1, {.16f, .10f, -.52f}}, {1, {-.16f, .10f, -.52f}}}, {{2, {.15f, -.04f, .04f}}, {2, {-.15f, -.04f, .04f}}}},
+        /*heelclicker*/ {{0, .26f, -.02f}, .12f, {N, N}, {{2, {.07f, .24f, .10f}}, {2, {-.07f, .24f, .10f}}}},
+        /*no-hander  */ {{0, .26f, -.05f}, .02f, {{1, {.52f, .16f, -.06f}}, {1, {-.52f, .16f, -.06f}}}, {N, N}},
+        /*can-can    */ {{.05f, .24f, -.02f}, .30f, {N, N}, {N, {3, {.50f, .16f, .42f}}}},
+        /*cliffhanger*/ {{0, .74f, .28f}, -.06f, {{1, {.22f, .50f, .04f}}, {1, {-.22f, .50f, .04f}}}, {{2, {.12f, -.05f, .02f}}, {2, {-.12f, -.05f, .02f}}}},
+        /*kiss       */ {{0, 1.28f, .10f}, 2.72f, {N, N}, {{1, {.07f, .84f, -.14f}}, {1, {-.07f, .84f, -.14f}}}},
+        /*one-hander */ {{.03f, .24f, -.04f}, .22f, {N, {1, {-.50f, .26f, -.04f}}}, {N, N}},
+        /*cordova    */ {{0, .60f, .26f}, -.95f, {N, N}, {{2, {.13f, -.05f, .03f}}, {2, {-.13f, -.05f, .03f}}}},
+        /*nf can-can */ {{.12f, .30f, -.02f}, .32f, {N, N}, {{3, {.62f, .24f, .30f}}, {3, {.52f, .32f, .42f}}}},
+        /*w stand    */ {{0, .80f, -.10f}, .98f, {N, N}, {{3, {.09f, .12f, -.08f}}, {3, {-.09f, .12f, -.08f}}}},
+        /*w no hand  */ {{0, .20f, -.06f}, .10f, {{1, {.54f, .10f, .02f}}, {1, {-.54f, .10f, .02f}}}, {N, N}},
+        /*w flamingo */ {{0, .80f, -.08f}, 1.02f, {N, N}, {{3, {.03f, .12f, -.06f}}, {1, {-.12f, .10f, -.80f}}}},
+        /*w no foot  */ {{0, .12f, -.06f}, .22f, {N, N}, {{1, {.52f, -.22f, .40f}}, {1, {-.52f, -.22f, .40f}}}},
+        /*w one foot */ {{.02f, .12f, -.06f}, .22f, {N, N}, {N, {1, {-.55f, -.10f, .36f}}}},
+        /*w one hand */ {{0, .14f, -.05f}, .18f, {{1, {.50f, .24f, -.02f}}, N}, {N, N}},
+        /*w highchair*/ {{0, .24f, .24f}, -.05f, {N, N}, {{2, {.17f, .12f, .26f}}, {2, {-.17f, .12f, .26f}}}},
+        /*s no foot  */ {{0, .16f, -.12f}, .30f, {N, N}, {{1, {.55f, -.20f, -.10f}}, {1, {-.55f, -.20f, -.10f}}}},
+        /*s one foot */ {{0, .16f, -.12f}, .30f, {N, N}, {N, {1, {-.40f, -.05f, -.62f}}}},
+        /*s highchair*/ {{0, .24f, .20f}, -.10f, {N, N}, {{2, {.17f, .12f, .26f}}, {2, {-.17f, .12f, .26f}}}},
+        /*s one hand */ {{0, .14f, -.12f}, .25f, {{1, {.52f, .20f, -.05f}}, N}, {N, N}},
+        /*s tail grab*/ {{0, .20f, -.14f}, .20f, {{3, {.10f, .08f, -.42f}}, N}, {N, N}},
+        /*c no hand  */ {{0, .12f, -.05f}, .02f, {{1, {.54f, .06f, .02f}}, {1, {-.54f, .06f, .02f}}}, {N, N}},
+        /*c christ   */ {{0, .90f, .02f}, .04f, {{1, {.55f, .08f, 0}}, {1, {-.55f, .08f, 0}}}, {{3, {.10f, .12f, .02f}}, {3, {-.10f, .12f, .02f}}}}};
+    return P[id > 0 && id < TK_COUNT ? id : 0];
 }
 
 BikePose bikePose(const Bike& b, const BikeModel& m, const BikeState& s) {
@@ -65,6 +113,26 @@ void RiderAnim::update(const Bike& b, const BikeModel& m, const BikeState& s, fl
         prevVel_ = s.vel;
         crouch_ = crouchV_ = 0;
         air_ = 0;
+        tw_ = 0;
+        tId_ = 0;
+    }
+    if (s.trick) {
+        if (tw_ < .03f) {
+            tHip_ = trickPose(s.trick).hip;
+            tLean_ = trickPose(s.trick).lean;
+        }
+        tId_ = s.trick;
+    }
+    tw_ = damp(tw_, s.trick ? 1.f : 0.f, s.trick ? 9.f : 13.f, dt);
+    const float tw = smooth(0, 1, tw_);
+    const TrickPose& tp = trickPose(tId_);
+    tHip_ = follow(tHip_, tp.hip, 11, dt);
+    tLean_ = damp(tLean_, tp.lean, 11, dt);
+    float freeW[2], footW[2];
+    for (int k = 0; k < 2; k++) {
+        tFree_[k] = damp(tFree_[k], tp.hand[k].at ? 1.f : 0.f, 12, dt);
+        freeW[k] = tFree_[k] * tw;
+        footW[k] = tp.foot[k].at ? tw : 0;
     }
     float az = dt > 1e-5f ? clampf((s.vel.y - prevVel_.y) / dt, -60, 90) : 0;
     prevVel_ = s.vel;
@@ -91,7 +159,9 @@ void RiderAnim::update(const Bike& b, const BikeModel& m, const BikeState& s, fl
     float tl = m.torsoLean + stand_ * (dirt ? .34f : .22f) + tuck_ * (1.30f - m.torsoLean) * .9f - g_ * .10f -
                clampf(s.riderOff.z, -.3f, .2f) * .9f + smooth(20, 60, v) * .12f;
     tl = clampf(tl, .02f, 1.40f);
-    float sway =
+    tl = lerpf(tl, tLean_, tw);
+    hip = lerp(hip, m.seat + tHip_, tw);
+    float sway = (1 - tw) *
         clampf(dirt ? -lean_ * .42f : lean_ * .16f, -.45f, .45f); // dirt riders keep the body upright and push the bike down
     Vec3 up = normalize(Vec3{-std::sin(sway), std::cos(tl) * std::cos(sway), std::sin(tl) * std::cos(sway)});
     up.x = -std::sin(sway);
@@ -112,7 +182,7 @@ void RiderAnim::update(const Bike& b, const BikeModel& m, const BikeState& s, fl
     Vec3 gr[2];
     for (int k = 0; k < 2; k++)
         gr[k] = b.headPoint() + st * m.grip[k];
-    float far = std::max(length(gr[0] - j[J_SHL]), length(gr[1] - j[J_SHR])), reach = (UARM + FARM + .055f) * .985f;
+    float far = std::max(freeW[0] > .5f ? 0.f : length(gr[0] - j[J_SHL]), freeW[1] > .5f ? 0.f : length(gr[1] - j[J_SHR])), reach = (UARM + FARM + .055f) * .985f;
     if (far > reach) {
         Vec3 mid = (gr[0] + gr[1]) * .5f, d = normalize(mid - sh) * (far - reach + .005f);
         for (int q : {J_CHEST, J_NECK, J_SHL, J_SHR})
@@ -123,11 +193,17 @@ void RiderAnim::update(const Bike& b, const BikeModel& m, const BikeState& s, fl
         N = j[J_NECK];
         C = j[J_CHEST];
     } // the torso follows before the arms overstretch
+    const Vec3 bar = b.headPoint() + st * ((m.grip[0] + m.grip[1]) * .5f);
+    auto anchor = [&](const Limb& l, Vec3 own) {
+        return (l.at == 1 ? own : l.at == 2 ? bar : m.seat) + l.o;
+    };
     for (int k = 0; k < 2; k++) {
         float d = k ? -1.f : 1.f;
         Vec3 S = j[J_SHL + k], G = gr[k], wrist = G + normalize(Vec3{d * .02f, .30f, -1.f}) * .062f;
-        if (k == 0)
-            wrist.y += shift_ * 0;
+        if (tp.hand[k].at) {
+            tHand_[k] = freeW[k] < .05f ? anchor(tp.hand[k], S) : follow(tHand_[k], anchor(tp.hand[k], S), 14, dt);
+        }
+        wrist = lerp(wrist, tHand_[k], freeW[k]);
         Vec3 pole = Vec3{d * (dirt ? 1.05f : .60f), dirt ? .25f : -.65f, dirt ? -.15f : -.40f} + Vec3{0, 0, 0};
         Vec3 el, en;
         solveIK(S, wrist, UARM, FARM, pole, el, en);
@@ -152,6 +228,9 @@ void RiderAnim::update(const Bike& b, const BikeModel& m, const BikeState& s, fl
         }
         Vec3 off = cornerFoot > stopFoot ? cornerT : stopT;
         Vec3 A = lerp(peg, off, foot_[k]);
+        if (tp.foot[k].at)
+            tFoot_[k] = footW[k] < .05f ? anchor(tp.foot[k], H) : follow(tFoot_[k], anchor(tp.foot[k], H), 14, dt);
+        A = lerp(A, tFoot_[k], footW[k]);
         float knee = !dirt && cat != Category::Stunt ? in * smooth(.42f, .95f, la) * smooth(8, 15, v) : 0;
         Vec3 kp = Vec3{d * (.18f + knee * 1.25f + stand_ * .10f), .35f, 1.f};
         Vec3 K, E;
@@ -160,6 +239,7 @@ void RiderAnim::update(const Bike& b, const BikeModel& m, const BikeState& s, fl
         j[J_ANL + k] = E;
         Vec3 td = normalize(
             lerp(Vec3{d * (.10f + knee * .3f), -.10f, 1}, Vec3{d * .25f, cornerFoot > stopFoot ? .35f : 0.f, 1}, foot_[k]));
+        td = normalize(lerp(td, normalize((E - K) * .8f + up * .1f + Vec3{d * .05f, 0, .12f}), footW[k]));
         j[J_TOL + k] = E + td * .16f + Vec3{0, -.05f, 0};
     }
     Vec3 hd = normalize(lerp(Vec3{0, 1, 0}, up, .30f - tuck_ * .1f));
@@ -182,6 +262,8 @@ void RiderAnim::update(const Bike& b, const BikeModel& m, const BikeState& s, fl
         Vec3 bar = st * Vec3{1, 0, 0};
         hm.x = normalize(bar - hm.y * dot(bar, hm.y));
         hm.z = cross(hm.x, hm.y);
+        if (freeW[k] > .4f)
+            hm = bone(h, h + (h - j[J_ELL + k]), up);
         pose.m[7 + k] = mat4(hm, h);
     }
     Mat4 W = mat4(R, s.pos);

@@ -36,7 +36,7 @@ RepSample packState(const BikeState& s, bool standing, bool tuck) {
     }
     r.surf = (uint8_t)(s.wheel[0].surf | (s.wheel[1].surf << 4));
     r.rpm = (uint16_t)clampf(s.rpm, 0, 65535);
-    r.gear = (uint8_t)s.gear;
+    r.gear = (uint8_t)((s.gear & 7) | (s.trick << 3));
     r.thr = (uint8_t)(sat(s.throttle) * 255);
     r.load = (uint8_t)(sat(s.load) * 255);
     if (s.footDown)
@@ -87,7 +87,8 @@ void unpackState(const RepSample& a, const RepSample& b, float t, BikeState& s, 
         k.load = k.grounded ? 1100.f : 0;
     }
     s.rpm = L(a.rpm, b.rpm);
-    s.gear = n.gear;
+    s.gear = n.gear & 7;
+    s.trick = n.gear >> 3;
     s.throttle = L(a.thr, b.thr) / 255;
     s.load = L(a.load, b.load) / 255;
     s.footDown = n.flags & 4;

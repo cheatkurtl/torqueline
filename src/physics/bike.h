@@ -97,11 +97,14 @@ struct Assists {
     float balance = 1;
     bool abs = true, tc = true, antiWheelie = false, autoClutch = true, autoShift = true, wheelieAid = true;
     float stability = 0; /* arcade help: 0 = pure physics */
+    float trick = 1;     /* help with wheelies, stoppies and flips: 0 = pure physics */
 };
 
 struct Controls {
     float throttle = 0, brakeF = 0, brakeR = 0, clutch = 0, lean = 0 /*+right*/, body = 0 /*+forward,-back*/;
     bool shiftUp = false, shiftDown = false, standing = false, tuck = false, paddleBack = false;
+    float trickX = 0, trickY = 0, flip = 0; // trick stick (+right, +up), flip: + = backflip
+    bool trickMod = false, wheelie = false, stoppie = false;
 };
 
 struct WheelState {
@@ -127,6 +130,7 @@ struct BikeState { // POD: replay and network friendly
     Crash crash = Crash::None;
     float crashTime = 0, impact = 0, airTime = 0;
     bool footDown = false;
+    uint8_t trick = 0; // body position, see game/sim_tricks.h
 };
 
 class Bike {
@@ -170,7 +174,10 @@ class Bike {
 
     float groundOffset() const { return spec.cgHeight; }
 
+    float timeToLand(const IGround& g) const; // ballistic estimate, 0 when a wheel touches
+
   private:
+    bool startFlip(float dir, float theta, float timeLeft);
     float mass_ = 0, balance_ = 0, sag_[2]{}, k_[2]{}, preload_[2]{}, comp_[2]{}, reb_[2]{};
     Vec3 invI_, I_, head_, headAxis_, wc_[2], axis_[2];
     float forkOff_ = 0, leanMax_ = 50 * DEG;
@@ -180,6 +187,8 @@ class Bike {
     bool shiftHeld_ = false;
     float autoShiftHold_ = 0;
     int pendingGear_ = 0;
+    float flip_ = 0, flipAng_ = 0, flipTo_ = 0;
+    bool settle_ = false; // a flip just ended: catch the rest of the spin before landing
     Tyre tyre_ = Tyre::Sport;
 };
 } // namespace tl

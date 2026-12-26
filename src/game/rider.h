@@ -70,6 +70,9 @@ class RiderAnim {
     Vec3 prevVel_;
     Vec3 p_[J_COUNT], o_[J_COUNT];
     float acc_ = 0, spin_ = 0;
+    float tw_ = 0, tLean_ = 0, tFree_[2] = {}; // trick pose: weight and smoothed targets
+    int tId_ = 0;
+    Vec3 tHip_, tHand_[2], tFoot_[2];
     void build(bool worldSpace);
 };
 

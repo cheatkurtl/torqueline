@@ -558,8 +558,12 @@ Controls App::controls(float dt) {
     c.brakeF = std::max(bf_, std::pow(p.lt, 1.3f));
     c.brakeR = std::max(br_, (p.buttons & PB_A) ? 1.f : 0.f);
     c.clutch = K(A_CLUTCH) || (p.buttons & PB_B) ? 1.f : 0;
-    c.shiftUp = H(A_UP) || (in_.padHit & PB_RB);
-    c.shiftDown = H(A_DOWN) || (in_.padHit & PB_LB);
+    const bool up = b.airborne() && b.s.airTime > .08f; // in the air the shoulder buttons spin instead of shifting
+    c.shiftUp = H(A_UP) || (!up && (in_.padHit & PB_RB));
+    c.shiftDown = H(A_DOWN) || (!up && (in_.padHit & PB_LB));
+    c.trickX = clampf((K(A_TRIGHT) ? 1.f : 0) - (K(A_TLEFT) ? 1.f : 0) + p.rx, -1, 1);
+    c.trickY = clampf((K(A_TUP) ? 1.f : 0) - (K(A_TDOWN) ? 1.f : 0) + p.ry, -1, 1);
+    c.flip = (K(A_FLIPB) || (up && (p.buttons & PB_LB)) ? 1.f : 0) - (K(A_FLIPF) || (up && (p.buttons & PB_RB)) ? 1.f : 0);
     float want = (K(A_FWD) ? 1.f : 0) - (K(A_BACK) ? 1.f : 0) + dz(p.ly);
     if (cfg_.autoBody && std::fabs(want) < .05f)
         want = b.airborne() ? 0 : clampf(c.throttle * .35f * (1 - smooth(8, 25, v)) - c.brakeF * .55f, -.6f, .5f);
@@ -578,6 +582,7 @@ Controls App::controls(float dt) {
     if (standSet_ && v < .3f && cfg_.autoStand)
         standSet_ = false;
     c.tuck = K(A_TUCK) || (p.buttons & PB_LS);
+    c.trickMod = c.tuck || (up && (p.buttons & PB_B));
     c.paddleBack = K(A_BRAKEF) && v < 1.2f && c.throttle < .05f;
     return c;
 }
@@ -679,6 +684,14 @@ void App::visFromSession(float dt) {
         v.ghost = false;
         v.s = a.bike.s;
         v.s.pos += a.bike.s.vel * rem;
+        if (cl_.trick > 0 && i == 0) { // picture of one body position
+            v.s.trick = (uint8_t)cl_.trick;
+            if (trickDef(cl_.trick).mode == TrickMode::Air) {
+                v.s.pos.y += 2;
+                v.s.wheel[0].grounded = v.s.wheel[1].grounded = false;
+                v.s.wheel[0].x = v.s.wheel[1].x = 0;
+            }
+        }
         Vec3 w = rotate(v.s.q, v.s.omega);
         float wl = length(w);
         if (!still && wl > 1e-4f)
@@ -782,6 +795,8 @@ void App::build(Frame& f, float dt) {
         }
         cam_.orbitDist = clampf(cam_.orbitDist * std::pow(.9f, in_.wheel), 1.6f, 30);
     }
+    if (scr_ == Scr::Ride && me.geo && length(me.s.vel) > 1.2f)
+        lx = ly = 0; // while riding the right stick does tricks, standing still it looks around
     bool look = scr_ == Scr::Ride && (in_.key[cfg_.key[A_LOOK]] || (in_.pad.buttons & PB_RS));
     cam_.update(f.cam, me, w_, cfg_, std::max(dt, 1e-4f), lx, ly, look);
     if (menuCam) {

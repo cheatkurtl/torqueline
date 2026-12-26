@@ -263,6 +263,8 @@ void Bike::init(const BikeSpec& sp, const Setup& su) {
 
 void Bike::reset(Vec3 p, float hd, float v) {
     s = BikeState{};
+    flip_ = flipAng_ = 0;
+    settle_ = false;
     betaF_ = 0;
     slopeF_ = 0;
     leanI_ = 0;
@@ -316,6 +318,27 @@ float Bike::stickForCurvature(float k) const {
 
 Vec3 Bike::localWheelCenter(int w, float x) const { return wc_[w] + axis_[w] * (x - sag_[w]); }
 
+float Bike::timeToLand(const IGround& g) const {
+    if (!airborne())
+        return 0;
+    float t = 0;
+    for (int i = 0; i < 3; i++) {
+        float x = s.pos.x + s.vel.x * t, z = s.pos.z + s.vel.z * t;
+        float h = s.pos.y - spec.cgHeight - g.ground(x, z, s.pos.y).h;
+        t = (s.vel.y + std::sqrt(std::max(0.f, s.vel.y * s.vel.y + 2 * GRAV * std::max(0.f, h)))) / GRAV;
+    }
+    return clampf(t, 0, 12);
+}
+
+bool Bike::startFlip(float dir, float theta, float tl) {
+    if (assists.trick > .3f && (tl < .2f || 2 * PI / std::max(.05f, tl - .12f) > 9.2f))
+        return false; // not enough air for a full turn: the rider does not even try
+    flip_ = sgn(dir);
+    flipAng_ = 0;
+    flipTo_ = 2 * PI - theta * flip_;
+    return true;
+}
+
 void Bike::step(const Controls& in, const IGround& world, float dt) {
     const bool crashed = s.crash != Crash::None;
     if (crashed)
@@ -331,9 +354,9 @@ void Bike::step(const Controls& in, const IGround& world, float dt) {
     body_ = damp(body_, crashed ? 0 : clampf(in.body, -1, 1), 9, dt);
     float thr = thr_ * setup.engineMap, brkF = bf_, brkR = br_;
     // --- rider body: spring-driven mass, its reaction force is felt by the bike (pre-loading, bunny hops, whips)
-    Vec3 tgt{clampf(-phi * .14f - lean_ * .06f, -.18f, .18f),
+    Vec3 tgt{flip_ != 0 ? 0.f : clampf(-phi * .14f - lean_ * .06f, -.18f, .18f),
              (in.standing ? .10f : 0) - (in.tuck ? .10f : 0) - std::fabs(body_) * .02f, body_ * (body_ < 0 ? .30f : .20f)};
-    const bool wantUp = body_ < -.35f; // unintended wheelie: the rider throws weight forward by reflex
+    const bool wantUp = body_ < -.35f || in.wheelie; // unintended wheelie: the rider throws weight forward by reflex
     if (!crashed && !wantUp && !s.wheel[0].grounded && s.wheel[1].grounded)
         tgt.z += assists.balance * clampf(-wB.x * .16f + std::max(0.f, theta - std::max(0.f, slopeF_) - .25f) * .5f, 0, .26f);
     if (crashed)
@@ -590,10 +613,10 @@ void Bike::step(const Controls& in, const IGround& world, float dt) {
     }
     slopeF_ = damp(slopeF_, slope, 14, dt);
     const float thetaG = theta - std::max(0.f, slopeF_); // pitch relative to the ground: a climb is not a wheelie
-    if (assists.antiWheelie && W[1].grounded && std::fabs(phi) > .12f && vLong > 2)
+    if (assists.antiWheelie && !in.wheelie && W[1].grounded && std::fabs(phi) > .12f && vLong > 2)
         te *= lerpf(1.f, sat(loadF_ / (mass_ * GRAV * spec.frontWeight * .30f)),
                     .8f * smooth(.12f, .35f, std::fabs(phi))); // leaned over, the front must keep steering authority
-    if (assists.antiWheelie && !W[0].grounded && W[1].grounded)
+    if (assists.antiWheelie && !in.wheelie && !W[0].grounded && W[1].grounded)
         te *= clampf(1.f - (thetaG + pr * .25f - .06f) * 5.f, 0, 1);
     if (!wantUp && !W[0].grounded && W[1].grounded)
         te *= 1 - assists.balance * smooth(.35f, .75f, thetaG + pr * .3f);
@@ -603,6 +626,16 @@ void Bike::step(const Controls& in, const IGround& world, float dt) {
         te = std::min(te, clampf(.20f + e * 2.6f, 0, 1));
         brkR = std::max(brkR, clampf(-e * 1.6f - .08f, 0, .8f));
         brakeT[1] = std::max(brakeT[1], brkR * spec.brake[1]);
+    }
+    if (!crashed && assists.trick > 0 && vLong > 1.5f) { // the rider's trained pull and push: weak bikes get up, strong ones stay up
+        float on = assists.trick * smooth(1.5f, 4.f, vLong), M = mass_ * GRAV * spec.wheelbase;
+        if (in.wheelie && W[1].grounded) {
+            float e = std::min(balance_ * .80f, .80f) - thetaG - pr * .38f;
+            T.x -= on * clampf(e * M * 2.2f, -M * .5f, M * .75f);
+        } else if (in.stoppie && W[0].grounded) {
+            float e = -.50f - theta - pr * .38f;
+            T.x -= on * clampf(e * M * 2.2f, -M * .75f, M * .5f);
+        }
     }
     if (s.rpm > spec.redline)
         limT_ = .035f;
@@ -718,6 +751,10 @@ void Bike::step(const Controls& in, const IGround& world, float dt) {
         float need = (I_.z + mass_ * h * h) * phiA - mass_ * GRAV * h * std::sin(phi) * .9f, lim = 0;
         s.footDown = false;
         if (fg || rg) {
+            flip_ = 0;
+            settle_ = false;
+        }
+        if (fg || rg) {
             float lo = 1 - smooth(2.f, 12.f, std::fabs(vLong));
             bool one = !(fg && rg);
             s.footDown = std::fabs(vLong) < 1.6f && spec.category != Category::Trial ? true : std::fabs(vLong) < .25f;
@@ -725,6 +762,8 @@ void Bike::step(const Controls& in, const IGround& world, float dt) {
                                                        : st[1]->mu[0] > .7f ? 45.f
                                                                             : 140.f /* weighting the pegs, inside foot out */);
             lim *= .35f + .65f * assists.balance;
+            if (one && (in.wheelie || in.stoppie))
+                lim += 900 * assists.trick;
             T.z += clampf(need, -lim, lim);
             if (assists.stability >
                 0) { // training wheels for beginners and AI riders: an invisible hand on roll, yaw and pitch, off in the realistic presets
@@ -742,6 +781,25 @@ void Bike::step(const Controls& in, const IGround& world, float dt) {
                 float yr = -GRAV * std::tan(clampf(phi, -.8f, .8f)) / std::max(v, 4.f);
                 T.y += clampf((yr - dot(s.omega, {0, 1, 0})) * 90, -70, 70);
             }
+        } else if (flip_ != 0 || (in.flip != 0 && startFlip(in.flip, theta, timeToLand(world)))) {
+            // flip: a controlled spin that finishes level and in time for the landing
+            const float tl = timeToLand(world);
+            flipAng_ += pr * flip_ * dt;
+            float rem = flipTo_ - flipAng_;
+            if (in.flip * flip_ <= 0 && flipAng_ < .5f)
+                rem = 0; // let go right away: called off
+            float want = std::min(clampf(rem / std::max(.12f, tl - .20f), 3.8f, 9.5f), std::max(rem, 0.f) * 7 + .15f);
+            T.x -= clampf((want * flip_ - pr) * I_.x * 16, -2200, 2200);
+            T.z -= std::asin(clampf(R.x.y, -1, 1)) * R.y.y * I_.z * 40 + wB.z * I_.z * 9;
+            T.y -= wB.y * I_.y * 6;
+            if (rem < .12f) {
+                if (in.flip * flip_ > 0 && tl > 2 * PI / 9.f + .15f)
+                    flipAng_ -= 2 * PI; // still high enough: another one
+                else {
+                    flip_ = 0;
+                    settle_ = true;
+                }
+            }
         } else { // airborne: limited torque, so a whip must be started early and brought back in time
             float rollT = clampf((lean_ * .95f - phi) * 5.5f - wB.z * 5.5f, -13, 13) * I_.z * 1.5f;
             T.z += clampf(rollT, -330, 330);
@@ -750,12 +808,18 @@ void Bike::step(const Controls& in, const IGround& world, float dt) {
             T.y += clampf((slipYaw - lean_ * .45f) * 55 - wB.y * 16, -70, 70);
             float vp = length(vh) > 2 ? std::atan2(s.vel.y, length(vh)) : 0;
             float pT = -body_ * 78 + assists.balance * clampf((clampf(vp * .75f, -.5f, .5f) - theta) * 210 - pr * 62, -170, 170);
+            if (settle_) { // meet the ground parallel, rear wheel a touch first
+                const float tl = timeToLand(world);
+                const Vec3 n = world.ground(s.pos.x + s.vel.x * tl, s.pos.z + s.vel.z * tl, s.pos.y).n;
+                const float lie = -std::atan2(dot(n, fh), std::max(.2f, n.y));
+                pT = assists.trick * clampf((clampf(lie, -.8f, .8f) + .05f - theta) * 1100 - pr * 300, -1100, 1100) - body_ * 78;
+            }
             T.x -= pT;
         }
         if (assists.stability >
             0) { // safety net: past the angle the tyres can hold, the beginner aid catches the fall (squared: next to nothing in "Sport")
             float over = std::fabs(phi) - (leanMax_ + .09f);
-            if (over > 0)
+            if (over > 0 && flip_ == 0)
                 T.z -= sgn(phi) * assists.stability * assists.stability *
                        clampf(over * 7000 + sgn(phi) * wB.z * 260, 0, mass_ * 7.5f);
         }
@@ -817,7 +881,9 @@ void Bike::step(const Controls& in, const IGround& world, float dt) {
             Vec3 f = n * fn - (vl > 1e-3f ? vt / vl : Vec3{}) * (mu_ * fn * sat(vl * 4));
             addF(mulT(R, f), pb);
             if (!crashed && fn > 0) {
-                if (rider || -vn > 7.f)
+                // a square landing on the skid plate is forgiven a bit longer while the trick help is on
+                const float hard = 7.f + (pb.y < 0 && dot(n, R.y) > .93f ? 4.5f * assists.trick : 0.f);
+                if (rider || -vn > hard)
                     s.crash = -vn > 7 ? Crash::Impact : Crash::LowSide;
             }
             return -vn;

@@ -26,10 +26,17 @@ const char* const kActName[A_COUNT] = {"Gas",
                                        "Blick zur\xC3\xBC"
                                        "ck",
                                        "Karte",
-                                       "Telemetrie"};
+                                       "Telemetrie",
+                                       "Trick hoch / Stoppie",
+                                       "Trick runter / Wheelie",
+                                       "Trick links",
+                                       "Trick rechts",
+                                       "Backflip",
+                                       "Frontflip"};
 static const char* kActId[A_COUNT] = {"throttle",    "brake_front", "brake_rear", "left",   "right",    "weight_fwd",
                                       "weight_back", "shift_up",    "shift_down", "clutch", "stand",    "tuck",
-                                      "camera",      "reset",       "look_back",  "map",    "telemetry"};
+                                      "camera",      "reset",       "look_back",  "map",    "telemetry",
+                                      "trick_up",    "trick_down",  "trick_left", "trick_right", "backflip", "frontflip"};
 
 std::string keyName(int k) {
     static const char* row1 = "1234567890";
@@ -107,8 +114,8 @@ std::string keyName(int k) {
 }
 
 void Config::resetKeys() {
-    const int d[] = {K_W, K_S, K_SPACE, K_A, K_D, K_LCTRL, K_LSHIFT, K_E, K_Q, K_X, K_V, K_F, K_C, K_R, K_B, K_M, K_T},
-              e[] = {K_UP, K_DOWN, 0, K_LEFT, K_RIGHT, 0, 0, K_PGUP, K_PGDN, 0, 0, 0, 0, K_BACK, 0, 0, 0};
+    const int d[] = {K_W, K_S, K_SPACE, K_A, K_D, K_LCTRL, K_LSHIFT, K_E, K_Q, K_X, K_V, K_F, K_C, K_R, K_B, K_M, K_T, K_I, K_K, K_J, K_L, K_U, K_O},
+              e[] = {K_UP, K_DOWN, 0, K_LEFT, K_RIGHT, 0, 0, K_PGUP, K_PGDN, 0, 0, 0, 0, K_BACK, 0, 0, 0, 0, 0, 0, 0, 0, 0};
     for (int i = 0; i < A_COUNT; i++) {
         key[i] = d[i];
         key2[i] = e[i];
@@ -132,6 +139,7 @@ void Config::applyAssist(int p) {
         as = Assists{};
         as.antiWheelie = false;
         as.stability = .35f;
+        as.trick = .8f;
         autoBody = false;
         autoStand = true;
     } else if (p == 2) {
@@ -139,6 +147,7 @@ void Config::applyAssist(int p) {
         as.balance = .7f;
         as.antiWheelie = as.tc = as.abs = as.autoShift = as.wheelieAid = false;
         as.stability = 0;
+        as.trick = 0;
         autoBody = autoStand = false;
     }
 }
@@ -167,6 +176,7 @@ void Config::load() {
     applyAssist(std::clamp(i.integer("assist.preset", 0), 0, 3));
     as.balance = clampf(i.num("assist.balance", as.balance), 0, 1);
     as.stability = clampf(i.num("assist.stability", as.stability), 0, 1);
+    as.trick = clampf(i.num("assist.trick", as.trick), 0, 1);
     as.abs = i.flag("assist.abs", as.abs);
     as.tc = i.flag("assist.tc", as.tc);
     as.antiWheelie = i.flag("assist.anti_wheelie", as.antiWheelie);
@@ -240,6 +250,7 @@ void Config::save() const {
     i.set("assist.preset", assist);
     i.set("assist.balance", as.balance);
     i.set("assist.stability", as.stability);
+    i.set("assist.trick", as.trick);
     i.set("assist.abs", as.abs);
     i.set("assist.tc", as.tc);
     i.set("assist.anti_wheelie", as.antiWheelie);

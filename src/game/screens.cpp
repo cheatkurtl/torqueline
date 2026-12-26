@@ -524,15 +524,24 @@ void App::hud(float dt) {
         }
     }
     const TrickState& t = ses_.tricks;
-    if (t.combo > 60 || t.wheelie > .45f) {
+    if (t.combo + t.pending > 60 || t.wheelie > .45f) {
         float y = ui_.H * .66f;
         ui_.text(ui_.W * .5f, y, 54, t.label, pal::gold, 1, .05f);
         char b[64];
-        snprintf(b, sizeof b, "%.0f × %d", t.combo, std::max(1, t.mult));
+        snprintf(b, sizeof b, "%.0f × %d", t.combo + t.pending, std::max(1, t.mult));
         ui_.text(ui_.W * .5f, y + 54, 36, b, pal::text, 1);
+        float left = 1 - sat(t.idle / COMBO_TIME); // time to link the next trick
+        ui_.rect(ui_.W * .5f - 150, y + 98, 300, 6, {1, 1, 1, .14f}, 3);
+        ui_.rect(ui_.W * .5f - 150 * left, y + 98, 300 * left, 6, left < .35f ? pal::bad : pal::gold, 3);
+        if (t.chain.size() > 1) {
+            std::string c;
+            for (auto& n : t.chain)
+                c += (c.empty() ? "" : "  +  ") + n;
+            ui_.text(ui_.W * .5f, y - 34, 24, c, pal::text, 1);
+        }
         if (t.last == 0 && t.wheelie > .45f) {
             snprintf(b, sizeof b, "%.1f s   %.0f m", t.wheelie, t.curDist);
-            ui_.text(ui_.W * .5f, y + 96, 26, b, pal::dim, 1);
+            ui_.text(ui_.W * .5f, y + 112, 26, b, pal::dim, 1);
         }
     }
     float y = 230;
@@ -1002,6 +1011,8 @@ void App::settings() {
         it.push_back(slider("Stabilität", a.stability, 0, 1, .05f, "%.0f %%", 100,
                             "Unsichtbare Hand gegen Umfallen und Überschlag. 0 = reine Physik"));
         it.push_back(slider("Fahrerbalance", a.balance, 0, 1, .05f, "%.0f %%", 100, "Wie gut der Fahrer von selbst gegenlenkt"));
+        it.push_back(slider("Trick-Hilfe", a.trick, 0, 1, .05f, "%.0f %%", 100,
+                            "Hält Wheelie und Stoppie, dreht Saltos fertig und beendet Tricks vor der Landung"));
         T("Schaltautomatik", a.autoShift, "");
         T("Automatische Kupplung", a.autoClutch, "Aus: Der Motor kann abwürgen");
         T("ABS", a.abs, "");
@@ -1469,28 +1480,34 @@ void App::help() {
                                        "Back",
                                        "R-Stick drücken",
                                        "Kreuz hoch",
-                                       "Kreuz links"};
+                                       "Kreuz links",
+                                       "R-Stick hoch",
+                                       "R-Stick runter",
+                                       "R-Stick links",
+                                       "R-Stick rechts",
+                                       "LB in der Luft",
+                                       "RB in der Luft"};
     ui_.text(x + 10, y, 22, "Aktion", pal::acc);
     ui_.text(x + 380, y, 22, "Tastatur", pal::acc);
     ui_.text(x + 640, y, 22, "Gamepad", pal::acc);
     for (int a = 0; a < A_COUNT; a++) {
-        float yy = y + 38 + a * 36;
-        ui_.text(x + 10, yy, 24, kActName[a]);
-        ui_.text(x + 380, yy, 24,
+        float yy = y + 34 + a * 28;
+        ui_.text(x + 10, yy, 22, kActName[a]);
+        ui_.text(x + 380, yy, 22,
                  std::string(keyName(cfg_.key[a])) + (cfg_.key2[a] ? std::string(" / ") + keyName(cfg_.key2[a]) : ""), pal::dim);
-        ui_.text(x + 640, yy, 24, pad[a], pal::dim);
+        ui_.text(x + 640, yy, 22, pad[a], pal::dim);
     }
-    ui_.text(x + 10, y + 670, 24, "F3 Profiler   F5 Replay speichern   F11 Vollbild   F12 Screenshot", pal::dim);
+    ui_.text(x + 10, y + 700, 22, "F3 Profiler   F5 Replay speichern   F11 Vollbild   F12 Screenshot", pal::dim);
     float X = x + 890, W = ui_.W - X - 76;
     ui_.rect(X, y - 14, W, 770, pal::panel, 14);
     static const char* tip[][2] = {{"Kurven", "Vor der Kurve bremsen, dann neigen, ab dem Scheitel sanft ans Gas."},
-                                   {"Wheelie", "Gewicht nach hinten und Vollgas. Die Hinterbremse holt die Front zurück."},
-                                   {"Stoppie", "ABS aus, Gewicht nach vorn, Vorderbremse zügig aufbauen."},
+                                   {"Wheelie", "Trick runter halten. Dazu eine Richtung drücken: freihändig, stehend, High Chair."},
+                                   {"Stoppie", "Beim Fahren Trick hoch halten."},
                                    {"Springen", "Am Absprung am Gas bleiben. In der Luft hebt Gas die Nase."},
-                                   {"Bremse in der Luft", "Die Hinterbremse senkt die Nase, etwa für eine Gegensteigung."},
+                                   {"Lufttricks", "Acht Richtungen auf den Tricktasten, mit Ducken vier weitere. Vor der Landung loslassen."},
                                    {"Gelände", "Stehen, Gas halten, das Heck arbeiten lassen."},
                                    {"Drift", "Auf losem Boden neigen und mit Gas das Heck herausdrücken."},
-                                   {"Trial", "Gewicht verlagern, Kupplung dosieren, Füße auf den Rasten lassen."},
+                                   {"Combo", "Vor Ablauf des Balkens den nächsten Trick zeigen. Neue Tricks erhöhen den Faktor."},
                                    {"Regen", "Früher bremsen und das Motorkennfeld in der Garage senken."}};
     float yy = y + 12;
     for (auto& t : tip) {

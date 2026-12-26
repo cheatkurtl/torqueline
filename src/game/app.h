@@ -11,6 +11,7 @@
 
 namespace tl {
 struct CmdLine {
+    int trick = 0; // --trick <id>: show one body position in pictures
     std::string shot, event, bike, screen, replay;
     int cam = -1, quality = -1, weather = -1, w = 0, h = 0;
     float tod = -1, at = 6, bench = 0, azimuth = 1000, dist = 0;

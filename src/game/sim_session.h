@@ -4,6 +4,7 @@
 #include <string>
 #include "sim_bot.h"
 #include "sim_replay.h"
+#include "sim_tricks.h"
 
 namespace tl {
 enum class Phase : uint8_t { Free, Countdown, Running, Finished };
@@ -43,7 +44,14 @@ struct TrickState {
     std::string label;
     float bestWheelie = 0, bestStoppie = 0, bestAir = 0, spin = 0, bestCombo = 0;
     float curDist = 0;
+    float rot = 0, held = 0, pending = 0, whip = 0; // jump in progress: rotation, seconds in the pose, points not landed yet
+    int cur = 0, flips = 0;
+    uint32_t used = 0, jumpTricks = 0; // bit per trick in this combo / jump
+    int flipsUsed = 0;
+    std::vector<std::string> chain;    // what the combo consists of, newest last
 };
+
+constexpr float COMBO_TIME = 2.4f; // seconds to start the next trick
 
 struct Result {
     bool valid = false;
@@ -107,6 +115,8 @@ class Session {
     void progress(Agent& a, int i, float dt);
     void collide();
     void trick(float dt);
+    void poseTrick(Agent& a, Controls& c, float dt);
+    void bank();
     void beginRecording();
     void record();
     void finishPlayer();
@@ -126,6 +136,8 @@ class Session {
     float dabT_ = 0, dist_ = 0;
     Vec3 trickPos_;
     float banked_ = 0;
+    TrickMode mode_ = TrickMode::None;
+    float modeT_ = 0;
 };
 
 constexpr int CHECKPOINTS = 16;
