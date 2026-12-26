@@ -3,6 +3,7 @@
 #include <winsock2.h>
 #include <windows.h>
 #include <windowsx.h>
+#include <mmsystem.h>
 #include <shellapi.h>
 #include <mmdeviceapi.h>
 #include <audioclient.h>
