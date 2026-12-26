@@ -255,6 +255,7 @@ void App::startEvent(int ev) {
                 break;
             }
     cfg_.bike = b->id;
+    w_.wet = wetNow_ = cfg_.weather == 2 ? .55f : cfg_.weather == 3 ? 1.f : 0; // the AI plans its line and tyres for this grip
     ses_.startEvent(ev, *b, cfg_.setups[b->id], cfg_.as, cfg_.difficulty, (uint32_t)(nowSec() * 1000) | 1);
     ses_.playerIsAi = cl_.ai;
     if (cl_.ai) {

@@ -40,6 +40,13 @@ static void setupAgent(Agent& a, const BikeSpec& b, const Setup& s, const Assist
     a.col[2] = b.color3;
 }
 
+static Setup forWeather(const World& w, const BikeSpec& s,
+                        Setup q) { // stock slicks come off when it is wet; an explicit choice stays
+    if (w.wet > .3f && q.tyre < 0 && s.tyre == Tyre::Slick)
+        q.tyre = (int)Tyre::Sport;
+    return q;
+}
+
 void Session::beginRecording() {
     replay.clear();
     for (auto& a : agents) {
@@ -68,7 +75,7 @@ void Session::startFree(const BikeSpec& b, const Setup& su, const Assists& as, V
     pas_ = as;
     agents.clear();
     agents.resize(1);
-    setupAgent(agents[0], b, su, as);
+    setupAgent(agents[0], b, forWeather(*w_, b, su), as);
     agents[0].name = "Du";
     GroundHit g = w_->ground(pos.x, pos.z, pos.y + 1.5f);
     agents[0].bike.reset({pos.x, g.h, pos.z}, hd);
@@ -121,13 +128,14 @@ bool Session::startEvent(int ev, const BikeSpec& b, const Setup& su, const Assis
             pool.push_back(&k);
     if (pool.empty())
         pool.push_back(&b);
-    setupAgent(agents[0], b, su, as);
+    setupAgent(agents[0], b, forWeather(*w_, b, su), as);
     agents[0].name = "Du";
     const Path* p = path();
     int nameOff = (int)(r.next() % 10);
     for (int i = 1; i < n; i++) {
         Agent& a = agents[i];
-        setupAgent(a, *pool[i % pool.size()], {}, {});
+        const BikeSpec& k = *pool[i % pool.size()];
+        setupAgent(a, k, forWeather(*w_, k, {}), {});
         a.ai = true;
         a.bike.assists.antiWheelie = true;
         a.bike.assists.stability = 1;

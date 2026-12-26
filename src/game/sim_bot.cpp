@@ -8,7 +8,7 @@ float tyreGrip(Tyre t, int s, float wet) {
     static const float road[] = {1.18f, 1.10f, 1.f, .86f, .80f, .82f}, loose[] = {.34f, .38f, .42f, .56f, .72f, .70f};
     int i = std::clamp((int)t, 0, 5);
     if (s == SURF_ASPHALT)
-        return road[i] * (1 - .32f * wet);
+        return road[i] * (1 - (i == 0 ? .66f : .40f) * wet); // slicks are hopeless in the rain
     static const float f[] = {1, .84f, 1.0f, .86f, 1.02f, .72f, .62f};
     return loose[i] * f[std::clamp(s, 0, 6)] * (1 - .16f * wet);
 }

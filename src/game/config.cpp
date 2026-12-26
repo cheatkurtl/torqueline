@@ -31,7 +31,7 @@ static const char* kActId[A_COUNT] = {"throttle",    "brake_front", "brake_rear"
                                       "weight_back", "shift_up",    "shift_down", "clutch", "stand",    "tuck",
                                       "camera",      "reset",       "look_back",  "map",    "telemetry"};
 
-const char* keyName(int k) {
+std::string keyName(int k) {
     static const char* row1 = "1234567890";
     static const char* a = "QWERTYUIOP";
     static const char* b = "ASDFGHJKL";

@@ -24,7 +24,7 @@ void main() {
             vec2 i = floor(g);
             float r = h12(i);
             vec2 f = fract(g) - .5 - (vec2(h12(i + 5.0), h12(i + 9.0)) - .5) * .7;
-            c += vec3(.8, .9, 1.0) * step(.975, r) * smoothstep(.16, .0, length(f)) * night * (.3 + .7 * fract(r * 91.0)) * .5;
+            c += vec3(.8, .9, 1.0) * step(.975, r) * smoothstep(.16, .0, length(f)) * night * (1.0 - smoothstep(.3, .8, uMisc.y)) * (.3 + .7 * fract(r * 91.0)) * .5;
         }
         c += uSunCol.rgb * uSun.w * smoothstep(.99990, .99996, s) * 22.0 * (1.0 - uMisc.y * .9);
         float cov = uMisc.y;

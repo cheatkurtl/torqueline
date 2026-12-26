@@ -106,6 +106,33 @@ int main(int argc, char** argv) {
                 CHECK(me.total > 600, "keyboard rider got only %.0f m", me.total);
                 CHECK(crashes <= (preset == 0 ? 2 : 5), "%d crashes", crashes);
             }
+    if (!only || !strcmp(only, "wet")) // rain: everybody still gets round
+        for (const char* id : {"ring_race", "mx_race", "sm_race"}) {
+            w.wet = 1;
+            Session s;
+            s.init(&w, &bikes);
+            s.playerIsAi = true;
+            int ev = w.findEvent(id);
+            s.startEvent(ev, bikeFor(w.events[ev].cat), {}, {}, .7f);
+            s.agents[0].bike.assists.stability = 1;
+            s.agents[0].bike.assists.antiWheelie = true;
+            int crashes = 0;
+            while (s.time < 100) {
+                s.step({}, .02);
+                for (auto& x : s.events)
+                    crashes += x.type == SimEv::Crash;
+                s.events.clear();
+            }
+            float lo = 1e9f, hi = 0;
+            for (auto& a : s.agents) {
+                lo = std::min(lo, a.total);
+                hi = std::max(hi, a.total);
+            }
+            printf("wet %-9s %d riders, %d crashes in 100 s, %.0f to %.0f m\n", id, (int)s.agents.size(), crashes, lo, hi);
+            CHECK(crashes <= 8, "%d crashes in the rain", crashes);
+            CHECK(lo > 500, "slowest rider only %.0f m", lo);
+            w.wet = 0;
+        }
     for (auto& e : w.events) {
         if (e.kind == EventKind::Trial || e.kind == EventKind::Stunt)
             continue;

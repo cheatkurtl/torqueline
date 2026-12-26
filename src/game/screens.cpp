@@ -270,7 +270,7 @@ void App::draw(float dt) {
         add("Fahrwerk abstimmen", [this] { go(Scr::Setup); });
         add("Telemetrie auswerten", [this] { go(Scr::Tele); });
         add("Replay ansehen", [this] { openReplay(ses_.replay, Scr::Pause); });
-        add("Wetter und Tageszeit", [this] { go(Scr::Weather); }, !e || true);
+        add("Wetter und Tageszeit", [this] { go(Scr::Weather); }, !e);
         add("Einstellungen", [this] { go(Scr::Settings); });
         add("Hilfe", [this] { go(Scr::Help); });
         if (e)
@@ -568,8 +568,8 @@ void App::hud(float dt) {
             ui_.text(ui_.W * .5f, 170, 48, "FALSCHE RICHTUNG", pal::bad, 1, .05f);
         else if (std::fabs(a.lat) > 14 && ses_.phase == Phase::Running && !a.done)
             ui_.text(ui_.W * .5f, 180, 28,
-                     std::string(in_.pad.connected ? "Back" : keyName(cfg_.key[A_RESET])) + ": zur\xC3\xBC"
-                                                                                            "ck auf die Strecke",
+                     std::string(in_.pad.connected ? std::string("Back") : keyName(cfg_.key[A_RESET])) + ": zur\xC3\xBC"
+                                                                                                         "ck auf die Strecke",
                      pal::gold, 1);
     }
     if (cfg_.firstRun && t_ < 60 && curEv_ < 0)
@@ -773,7 +773,7 @@ void App::setupScreen() {
         Item i;
         i.label = "Reifen";
         i.value = s.tyre < 0 ? std::string("Serie (") + kTyre[(int)b.tyre] + ")" : kTyre[s.tyre];
-        i.hint = "Slick: nur trockener Asphalt. Stollen: loser Boden";
+        i.hint = "Slick: nur trockener Asphalt. Stollen: loser Boden. Serie: bei Regen Sport statt Slick";
         i.adj = [this, &s](int d) {
             s.tyre = (s.tyre + 1 + d + 7) % 7 - 1;
             dirtyCfg_ = true;

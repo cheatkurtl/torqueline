@@ -28,7 +28,7 @@ enum Action {
 };
 
 extern const char* const kActName[A_COUNT];
-const char* keyName(int k);
+std::string keyName(int k);
 
 struct Config {
     GfxSettings gfx;
