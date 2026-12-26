@@ -131,7 +131,7 @@ void Config::applyAssist(int p) {
     } else if (p == 1) {
         as = Assists{};
         as.antiWheelie = false;
-        as.stability = .15f;
+        as.stability = .35f;
         autoBody = false;
         autoStand = true;
     } else if (p == 2) {

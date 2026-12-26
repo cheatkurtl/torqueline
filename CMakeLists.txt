@@ -72,7 +72,7 @@ if(TL_BUILD_TESTS)
     add_executable(${n} ${t})
     target_link_libraries(${n} PRIVATE tl_core)
     if(n STREQUAL "session_tests") # one process per event, so "ctest -j" runs them side by side
-      foreach(e ring_race mx_race sm_race enduro alm mx_tt ring_tt pass rest)
+      foreach(e ring_race mx_race sm_race enduro alm mx_tt ring_tt pass keys rest)
         add_test(NAME session_${e} COMMAND ${n} ${e})
         set_tests_properties(session_${e} PROPERTIES TIMEOUT 600)
       endforeach()

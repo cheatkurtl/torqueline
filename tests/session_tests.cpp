@@ -38,9 +38,84 @@ int main(int argc, char** argv) {
     if (only && !strcmp(only, "rest")) {
         keep.playerIsAi = true;
         keep.startEvent(w.findEvent("mx_tt"), bikes[0], {}, {}, .5f);
-        for (int i = 0; i < 2000; i++)
+        for (int i = 0; i < 2000; i++) {
             keep.step({}, .02);
+            auto& a = keep.agents[0];
+            for (auto& x : keep.events)
+                if (x.agent == 0 && (x.type == SimEv::Crash || x.type == SimEv::Reset))
+                    printf("t %.1f s %.0f %s v %.1f lat %.1f\n", keep.time, a.s, x.type == SimEv::Crash ? "crash" : "reset",
+                           a.bike.speed(), a.lat);
+            keep.events.clear();
+            if (i % 200 == 0)
+                printf("t %.1f s %.0f v %.1f lean %.0f lat %.1f gear %d rpm %.0f\n", keep.time, a.s, a.bike.speed(),
+                       a.bike.lean() / DEG, a.lat, a.bike.s.gear, a.bike.s.rpm);
+        }
     }
+    // "keys": a person on a keyboard. On/off keys, decisions every 0.1 s, 0.2 s reaction time, beginner and sport assists.
+    if (!only || !strcmp(only, "keys"))
+        for (const char* id : {"ring_tt", "mx_tt", "pass"})
+            for (int preset = 0; preset < 2; preset++) {
+                Session s;
+                s.init(&w, &bikes);
+                Assists as;
+                as.antiWheelie = preset == 0;
+                as.stability = preset == 0 ? .8f : .35f;
+                int ev = w.findEvent(id);
+                s.startEvent(ev, bikeFor(w.events[ev].cat), {}, as, .5f);
+
+                struct Keys {
+                    int lean = 0;
+                    bool gas = false, brake = false;
+                };
+
+                std::vector<Keys> delay(10);
+                Keys now;
+                float lean = 0, thr = 0, brk = 0, off = 0;
+                int crashes = 0, tick = 0;
+                auto ramp = [](float& x, float to, float up, float dn) {
+                    float r = std::fabs(to) > std::fabs(x) && to * x >= 0 ? up : dn;
+                    x += clampf(to - x, -r * .02f, r * .02f);
+                };
+                auto& me = s.agents[0];
+                for (; s.time < 90 && s.phase != Phase::Finished; tick++) {
+                    float v = me.bike.speed(), look = 7 + v * 1.25f;
+                    PathPt q = s.path()->at(me.s + look);
+                    const float T = .45f, yaw = me.bike.s.omega.y; // people steer for where the bike will be, not where it is
+                    Vec3 d = q.p - (me.bike.s.pos + me.bike.s.vel * T);
+                    float h = me.bike.heading() + yaw * T, right = -d.x * std::cos(h) + d.z * std::sin(h);
+                    float want = me.bike.stickForCurvature(2 * right / std::max(9.f, d.x * d.x + d.z * d.z));
+                    if (tick % 5 == 0) {
+                        now.lean = want > std::min(.85f, lean + .04f) ? 1 : want < std::max(-.85f, lean - .04f) ? -1 : 0;
+                        float lim = 99;
+                        for (float ds = 0; ds < 160; ds += 8) { // brakes early enough for the slowest point ahead
+                            float vs = me.line->speed(me.s + ds) * .80f;
+                            lim = std::min(lim, std::sqrt(vs * vs + 2 * 3.5f * std::max(0.f, ds - v * .4f)));
+                        }
+                        now.gas = v < lim;
+                        now.brake = v > lim * 1.10f;
+                    }
+                    delay.push_back(now);
+                    Keys k = delay[delay.size() - 11];
+                    ramp(lean, (float)k.lean, 2.6f, 4.8f);
+                    ramp(thr, k.gas ? 1.f : 0, 4.5f, 9);
+                    ramp(brk, k.brake ? .85f : 0, 3.4f, 9);
+                    Controls c;
+                    c.lean = lean * (preset == 0 ? .92f : 1);
+                    c.throttle = thr;
+                    c.brakeF = brk;
+                    c.body = clampf(thr * .35f * (1 - smooth(8, 25, v)) - brk * .55f, -.6f, .5f);
+                    c.standing = !strcmp(id, "mx_tt") && v > 6;
+                    s.step(c, .02);
+                    for (auto& x : s.events)
+                        crashes += x.type == SimEv::Crash && x.agent == 0;
+                    s.events.clear();
+                    off += std::fabs(me.lat) > 5 ? .02f : 0;
+                }
+                printf("keys %-8s preset %d: %5.0f m in %.0f s, %d crashes, %.1f s off line\n", id, preset, me.total, s.time,
+                       crashes, off);
+                CHECK(me.total > 600, "keyboard rider got only %.0f m", me.total);
+                CHECK(crashes <= (preset == 0 ? 2 : 5), "%d crashes", crashes);
+            }
     for (auto& e : w.events) {
         if (e.kind == EventKind::Trial || e.kind == EventKind::Stunt)
             continue;
@@ -148,6 +223,8 @@ int main(int argc, char** argv) {
                 lg += std::tan(std::fabs(t.lean) * DEG);
                 gg += t.lean > 0 ? t.gLat : -t.gLat;
             }
+        printf("lateral g: %d samples, sum %.1f, from lean %.1f, rode %.0f m\n", (int)keep.telemetry.s.size(), gg, lg,
+               keep.agents[0].total);
         CHECK(lg > 10 && gg > .7 * lg && gg < 1.3 * lg, "lateral g sum %.0f, from lean %.0f", gg, lg);
         std::string c = userDir() + "/test_tmp.csv";
         CHECK(keep.telemetry.csv(c), "csv");

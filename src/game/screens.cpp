@@ -566,6 +566,11 @@ void App::hud(float dt) {
         float d = dot(Vec3{q.dir.x, 0, q.dir.y}, a.bike.s.vel);
         if (d < -3 && ses_.phase == Phase::Running && std::fmod(t_, .8f) < .5f)
             ui_.text(ui_.W * .5f, 170, 48, "FALSCHE RICHTUNG", pal::bad, 1, .05f);
+        else if (std::fabs(a.lat) > 14 && ses_.phase == Phase::Running && !a.done)
+            ui_.text(ui_.W * .5f, 180, 28,
+                     std::string(in_.pad.connected ? "Back" : keyName(cfg_.key[A_RESET])) + ": zur\xC3\xBC"
+                                                                                            "ck auf die Strecke",
+                     pal::gold, 1);
     }
     if (cfg_.firstRun && t_ < 60 && curEv_ < 0)
         ui_.text(ui_.W * .5f, ui_.H - 56, 24,

@@ -748,6 +748,12 @@ void Bike::step(const Controls& in, const IGround& world, float dt) {
             float pT = -body_ * 78 + assists.balance * clampf((clampf(vp * .75f, -.5f, .5f) - theta) * 210 - pr * 62, -170, 170);
             T.x -= pT;
         }
+        if (assists.stability > 0) { // safety net: past the angle the tyres can hold, the beginner aid catches the fall (squared: next to nothing in "Sport")
+            float over = std::fabs(phi) - (leanMax_ + .09f);
+            if (over > 0)
+                T.z -= sgn(phi) * assists.stability * assists.stability *
+                       clampf(over * 7000 + sgn(phi) * wB.z * 260, 0, mass_ * 7.5f);
+        }
         // paddling with the feet
         if (std::fabs(vLong) < 1.8f && (fg || rg)) {
             if (in.paddleBack && thr_ < .05f)
