@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Torqueline
+Comment=Open-World-Motorradsimulation
+Exec=@DIR@/torqueline
+Icon=@DIR@/torqueline.png
+Categories=Game;Simulation;
+Terminal=false

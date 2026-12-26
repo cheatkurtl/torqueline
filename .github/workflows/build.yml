@@ -1,0 +1,75 @@
+name: Build
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  build:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: windows-x64, os: windows-2022 }
+          - { name: linux-x64, os: ubuntu-22.04 }
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Linux packages
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q ninja-build libx11-dev libgl-dev libasound2-dev xvfb libgl1-mesa-dri
+      - name: Build, test, package (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: scripts/build.ps1 -Test -Package
+      - name: Build, test, package (Linux)
+        if: runner.os == 'Linux'
+        run: scripts/build.sh --test --package
+      - name: Start the packaged game on a software renderer (Linux)
+        if: runner.os == 'Linux'
+        env: { LIBGL_ALWAYS_SOFTWARE: "1" }
+        run: |
+          mkdir -p run shots && tar xzf dist/*.tar.gz -C run --strip-components=1
+          export TORQUELINE_HOME="$PWD/home"
+          xvfb-run -a -s "-screen 0 1280x720x24" timeout 900 run/torqueline --smoke --quality 0 --size 640x360 --mute
+          xvfb-run -a -s "-screen 0 1280x720x24" timeout 300 run/torqueline --event ring_race --ai --at 20 --quality 1 --size 960x540 --mute --shot shots/linux_ring.png
+          ldd run/torqueline
+      - uses: actions/upload-artifact@v4
+        if: always() && runner.os == 'Linux'
+        with: { name: linux-screenshot, path: shots, if-no-files-found: ignore }
+      - uses: actions/upload-artifact@v4
+        with: { name: "torqueline-${{ matrix.name }}", path: "dist/torqueline-*", if-no-files-found: error }
+
+  sanitizers:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update -q && sudo apt-get install -y -q ninja-build
+      - run: cmake -G Ninja -S . -B build -DCMAKE_BUILD_TYPE=RelWithDebInfo -DTL_ASAN=ON -DTL_BUILD_GAME=OFF && cmake --build build
+      - run: ctest --test-dir build --output-on-failure -j 4
+        env: { UBSAN_OPTIONS: "halt_on_error=1:print_stacktrace=1" }
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [build, sanitizers]
+    runs-on: ubuntu-22.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { pattern: "torqueline-*", path: dist, merge-multiple: true }
+      - run: cd dist && sha256sum torqueline-* > SHA256SUMS.txt && cat SHA256SUMS.txt
+      - run: gh release create "$GITHUB_REF_NAME" dist/* --title "Torqueline ${GITHUB_REF_NAME#v}" --notes-file docs/RELEASE_NOTES.md
+        env: { GH_TOKEN: "${{ github.token }}" }

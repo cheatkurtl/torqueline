@@ -1,0 +1,17 @@
+BasedOnStyle: LLVM
+ColumnLimit: 130
+IndentWidth: 4
+AccessModifierOffset: -2
+AllowShortFunctionsOnASingleLine: All
+AllowShortIfStatementsOnASingleLine: Never
+AllowShortLoopsOnASingleLine: false
+AllowShortLambdasOnASingleLine: Inline
+AlwaysBreakTemplateDeclarations: No
+NamespaceIndentation: None
+PointerAlignment: Left
+SortIncludes: Never
+SpaceAfterCStyleCast: false
+Cpp11BracedListStyle: true
+BreakStringLiterals: false
+ReflowComments: false
+SeparateDefinitionBlocks: Always
