@@ -1138,7 +1138,8 @@ int App::run(const CmdLine& c) {
         static const std::pair<const char*, Scr> m[] = {
             {"events", Scr::Events}, {"garage", Scr::Garage},     {"setup", Scr::Setup}, {"settings", Scr::Settings},
             {"gfx", Scr::Gfx},       {"controls", Scr::Controls}, {"map", Scr::Map},     {"replays", Scr::Replays},
-            {"help", Scr::Help},     {"assist", Scr::Assist},     {"tele", Scr::Tele},   {"pause", Scr::Pause}};
+            {"help", Scr::Help},     {"assist", Scr::Assist},     {"tele", Scr::Tele},   {"pause", Scr::Pause},
+            {"view", Scr::View}};
         for (auto& e : m)
             if (cl_.screen == e.first)
                 go(e.second);

@@ -19,7 +19,7 @@ Die vorige Version liegt bis zum nächsten Update in `.update/old`.
 
 ## Abschalten und Fehler
 
-- Im Spiel in den Optionen unter „Ansicht und Spiel“: „Automatische Updates“. Einmalig: `--no-update`.
+- Im Spiel in den Einstellungen unter „Ansicht und Spiel“: „Automatische Updates“. Einmalig: `--no-update`.
 - Protokoll: `launcher.log` im Benutzerordner (`%APPDATA%\Torqueline`, `~/.local/share/torqueline`).
 - Der Spielordner muss beschreibbar sein, also nicht unter `C:\Program Files` entpacken.
 - Linux braucht `curl` oder `wget`.

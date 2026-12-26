@@ -3,7 +3,7 @@ Neu: ein Launcher, der das Spiel aktuell hält.
 - `torqueline-launcher` sucht beim Start nach einer neuen Version, prüft und installiert sie und startet dann das Spiel
 - Ohne Internet oder bei einem Fehler startet die vorhandene Version, ein abgebrochenes Update wird zurückgenommen
 - Spielstände, Einstellungen und Mods bleiben erhalten
-- Abschaltbar in den Optionen („Automatische Updates“)
+- Abschaltbar in den Einstellungen („Automatische Updates“)
 
 **Von 1.0.0:** Dieses Paket einmal von Hand laden, danach geht es automatisch. Einstellungen und Bestzeiten werden übernommen.
 
