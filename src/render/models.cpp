@@ -168,8 +168,7 @@ BikeModel buildBike(const Bike& bk) {
                st = C == Category::Stunt;
     const bool dirt = mx || en || sm;
     o.dirtRider = dirt || ad || tr;
-    const float H = s.cgHeight, wb = s.wheelbase, b = wb * s.frontWeight, Rf = s.wheel[0].radius, Rr = s.wheel[1].radius,
-                ws = s.wheel[1].width;
+    const float H = s.cgHeight, wb = s.wheelbase, b = wb * s.frontWeight, Rf = s.wheel[0].radius, ws = s.wheel[1].width;
     auto Y = [&](float y) {
         return y - H;
     };
@@ -809,8 +808,7 @@ RiderModel buildRider(bool dirt) {
           {.41f, -.008f, .150f * k, .085f, 2.4f},
           {.47f, -.006f, .062f, .060f, 2}},
          a, [&](float t, float an) {
-             float f = std::sin(an);
-             return t > .45f && t < .62f ? acc : t < .12f ? b : (std::fabs(std::cos(an)) > .93f ? b : (f, a));
+             return t > .45f && t < .62f ? acc : t < .12f ? b : (std::fabs(std::cos(an)) > .93f ? b : a);
          });
     if (!dirt)
         limb(r.part[RP_CHEST],

@@ -388,7 +388,7 @@ void Bike::step(const Controls& in, const IGround& world, float dt) {
             c = head_ + steerR * rel;
             ax = steerR * ax;
         }
-        Vec3 cw = s.pos + R * c, aw = R * ax, vel = s.vel + R * (cross(wB, c) + axis_[w] * k.v);
+        Vec3 cw = s.pos + R * c, aw = R * ax;
         k.center = cw;
         k.axle = aw;
         // --- contact patch: the tyre is a torus, sampled along its circumference so it can climb edges and bridge gaps

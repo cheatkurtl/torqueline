@@ -402,12 +402,14 @@ void platMessage(const char* t) { fprintf(stderr, "%s\n", t); }
 static std::thread aTh;
 static std::atomic<bool> aRun{false};
 
+static void alsaQuiet(const char*, int, const char*, int, const char*, ...) {}
+
 bool platAudioStart(int rate, AudioCb cb) {
     if (aRun)
         return true;
     aRun = true;
     aTh = std::thread([rate, cb] {
-        snd_lib_error_set_handler([](const char*, int, const char*, int, const char*, ...) {});
+        snd_lib_error_set_handler(alsaQuiet);
         bool said = false;
         std::vector<float> b(256 * 2);
         while (aRun) {

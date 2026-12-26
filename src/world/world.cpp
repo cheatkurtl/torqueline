@@ -1198,9 +1198,6 @@ void World::generate(uint32_t sd, std::atomic<int>* prog) {
     P(88);
     // --- props
     Rng r(seed * 13 + 5);
-    auto free = [&](float x, float z, float m) {
-        return roadEdge(x, z) < -m && height(x, z) > WATER_Y + 1;
-    };
     for (auto& p : paths)
         if (p.type == ROAD_HIGHWAY)
             for (size_t i = 12; i + 12 < p.pts.size(); i += 2) {

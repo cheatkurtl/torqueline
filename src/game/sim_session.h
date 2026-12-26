@@ -122,7 +122,7 @@ class Session {
     Setup psu_;
     Assists pas_;
     Controls pc_;
-    bool dab_ = false;
+    bool dab_ = false, trialMoved_ = false;
     float dabT_ = 0, dist_ = 0;
     Vec3 trickPos_;
     float banked_ = 0;

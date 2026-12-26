@@ -142,6 +142,13 @@ int main(int argc, char** argv) {
         writeFile(p, d.data(), d.size());
         CHECK(!q.load(p), "garbage accepted");
         remove(p.c_str());
+        double lg = 0, gg = 0; // lateral g is horizontal and matches the lean angle while cornering
+        for (auto& t : keep.telemetry.s)
+            if (t.speed > 8 && std::fabs(t.lean) > 15 && std::fabs(t.lean) < 50) {
+                lg += std::tan(std::fabs(t.lean) * DEG);
+                gg += t.lean > 0 ? t.gLat : -t.gLat;
+            }
+        CHECK(lg > 10 && gg > .7 * lg && gg < 1.3 * lg, "lateral g sum %.0f, from lean %.0f", gg, lg);
         std::string c = userDir() + "/test_tmp.csv";
         CHECK(keep.telemetry.csv(c), "csv");
         readFile(c, d);

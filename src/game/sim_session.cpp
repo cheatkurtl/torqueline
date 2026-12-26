@@ -194,7 +194,7 @@ void Session::restart() {
     acc_ = 0;
     gate = 1;
     penalties = 0;
-    dab_ = false;
+    dab_ = trialMoved_ = false;
     dabT_ = 0;
     tricks = {};
     banked_ = 0;
@@ -517,7 +517,8 @@ void Session::rules(float dt) { // 100 Hz
             const BikeState& s = agents[0].bike.s;
             bool foot = s.footDown || agents[0].bike.speed() < .22f;
             dabT_ = foot ? dabT_ + dt : 0;
-            if (dabT_ > .35f && !dab_ && clock > 2) {
+            trialMoved_ = trialMoved_ || (clock > 1 && agents[0].bike.speed() > 1); // feet are free until the rider sets off
+            if (dabT_ > .35f && !dab_ && trialMoved_) {
                 dab_ = true;
                 penalties++;
                 events.push_back({SimEv::Dab, 0, (float)penalties});
@@ -648,10 +649,13 @@ void Session::step(const Controls& player, double dt) {
         {
             const Bike& b = agents[0].bike;
             const BikeState& s = b.s;
-            Vec3 gf = b.gForce();
+            // Horizontal axes that follow the heading: in the leaned body frame a clean corner would read as zero lateral g.
+            const Vec3 ga = toMat3(s.q) * b.gForce();
+            const float hd = b.heading(), gFwd = ga.x * std::sin(hd) + ga.z * std::cos(hd),
+                        gRight = -ga.x * std::cos(hd) + ga.z * std::sin(hd);
             telemetry.push({(float)time, b.forwardSpeed(), s.rpm, (float)s.gear, s.throttle, agents[0].ctl.brakeF,
                             agents[0].ctl.brakeR, b.lean() / DEG, b.pitch() / DEG, s.wheel[0].x, s.wheel[1].x, s.wheel[0].sat,
-                            s.wheel[1].sat, gf.z / GRAV, -gf.x / GRAV, s.pos.x, s.pos.y, s.pos.z, dist_});
+                            s.wheel[1].sat, gFwd / GRAV, gRight / GRAV, s.pos.x, s.pos.y, s.pos.z, dist_});
         }
         if (recAcc_ >= 1.0 / REPLAY_HZ) {
             recAcc_ -= 1.0 / REPLAY_HZ;
