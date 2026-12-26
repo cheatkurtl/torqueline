@@ -680,7 +680,7 @@ void App::bikeCard(float x, float y, float w) {
     ui_.rect(x - 20, y - 20, w + 40, 250, pal::panel, 14);
     ui_.text(x, y, 26, b.brand, pal::acc);
     ui_.text(x, y + 32, 44, b.model, pal::text, 0, .045f);
-    ui_.text(x + w, y, 24, categoryName(b.category), pal::dim, 2);
+    ui_.text(x + w, y, 24, categoryName(b.category) + (b.family.empty() ? std::string() : "  " + std::to_string(b.year)), pal::dim, 2);
 
     struct Q {
         const char* n;
@@ -705,32 +705,109 @@ void App::bikeCard(float x, float y, float w) {
 
 void App::garage() {
     ui_.gradH(0, 0, ui_.W * .5f, ui_.H, {.008f, .010f, .016f, .75f}, {.008f, .010f, .016f, 0});
-    std::vector<Item> it;
-    for (auto& b : bikes_) {
-        Item i;
-        i.label = b.brand + " " + b.model;
-        i.value = categoryName(b.category);
-        std::string id = b.id;
-        i.ok = [this, id] {
-            cfg_.bike = id;
-            dirtyCfg_ = true;
-            go(Scr::Setup);
-        };
-        it.push_back(i);
-    }
+    const BikeSpec& now = bikeSpec(cfg_.bike);
+    std::vector<std::string> brands;
+    for (auto& b : bikes_)
+        if (std::find(brands.begin(), brands.end(), b.brand) == brands.end())
+            brands.push_back(b.brand);
+    std::sort(brands.begin(), brands.end());
     int& s = sel_[(int)Scr::Garage];
-    static bool init = false;
-    if (!init) {
-        init = true;
-        for (size_t i = 0; i < bikes_.size(); i++)
-            if (bikes_[i].id == cfg_.bike)
-                s = (int)i;
-    }
-    menu("Garage", "Enter: Fahrwerk und Reifen abstimmen", it, 90, 200, 640, 46);
-    if (scr_ == Scr::Garage && cfg_.bike != bikes_[s].id) {
-        cfg_.bike = bikes_[s].id;
+    auto pickBike = [this](const BikeSpec& b) {
+        cfg_.bike = b.id;
         dirtyCfg_ = true;
         showBike();
+    };
+    // One row per model line; left and right walk through its model years.
+    std::vector<std::vector<const BikeSpec*>> lines;
+    auto collect = [&](const std::string& brand) {
+        lines.clear();
+        for (auto& b : bikes_) {
+            if (b.brand != brand)
+                continue;
+            if (!b.family.empty() && !lines.empty() && lines.back()[0]->family == b.family)
+                lines.back().push_back(&b);
+            else
+                lines.push_back({&b});
+        }
+    };
+    if (brand_.empty()) { // first visit: open on the current machine
+        brand_ = now.brand;
+        collect(brand_);
+        for (size_t i = 0; i < lines.size(); i++)
+            for (auto* b : lines[i])
+                if (b->id == now.id)
+                    s = (int)i + 2;
+    }
+    collect(brand_);
+    std::vector<Item> it;
+    {
+        Item i;
+        i.label = "Marke";
+        i.value = brand_;
+        i.adj = [this, brands, pickBike](int d) {
+            size_t n = brands.size(), k = (size_t)(std::find(brands.begin(), brands.end(), brand_) - brands.begin());
+            brand_ = brands[(k + n + (size_t)(d > 0 ? 1 : n - 1)) % n];
+            for (auto& b : bikes_)
+                if (b.brand == brand_) {
+                    pickBike(b);
+                    break;
+                }
+        };
+        it.push_back(i);
+        Item p;
+        p.label = "Farbe";
+        int k = cfg_.paint.count(now.id) ? std::clamp(cfg_.paint[now.id], 0, PAINTS - 1) : 0;
+        p.value = kPaint[k].name;
+        p.adj = [this, k](int d) {
+            for (auto& b : bikes_)
+                if (b.id == cfg_.bike) {
+                    cfg_.paint[b.id] = (k + d + PAINTS) % PAINTS;
+                    if (b.family.empty() && cfg_.paint[b.id] == 0) // back to the colours of its own file
+                        for (auto& o : loadBikes(dataDir()))
+                            if (o.id == b.id) {
+                                b.color = o.color;
+                                b.color2 = o.color2;
+                                b.color3 = o.color3;
+                            }
+                    applyPaint(b);
+                }
+            dirtyCfg_ = true;
+            showBike();
+        };
+        it.push_back(p);
+    }
+    for (auto& l : lines) {
+        size_t at = 0;
+        bool mine = false;
+        for (size_t k = 0; k < l.size(); k++)
+            if (l[k]->id == now.id) {
+                at = k;
+                mine = true;
+            }
+        if (!mine)
+            at = l.size() - 1;
+        const BikeSpec* b = l[at];
+        Item i;
+        i.label = b->model;
+        i.value = b->family.empty() ? std::string(categoryName(b->category)) : std::to_string(b->year);
+        i.ok = [this, b, pickBike] {
+            if (cfg_.bike != b->id)
+                pickBike(*b);
+            go(Scr::Setup);
+        };
+        if (l.size() > 1)
+            i.adj = [l, at, pickBike](int d) {
+                pickBike(*l[(at + l.size() + (size_t)(d > 0 ? 1 : l.size() - 1)) % l.size()]);
+            };
+        it.push_back(i);
+    }
+    menu("Garage", "Links / rechts: Baujahr   Enter: Fahrwerk abstimmen", it, 90, 200, 640, 46);
+    if (scr_ == Scr::Garage && s >= 2 && s - 2 < (int)lines.size()) { // the highlighted line is the one on the stand
+        bool mine = false;
+        for (auto* b : lines[(size_t)s - 2])
+            mine |= b->id == cfg_.bike;
+        if (!mine && bikeSpec(cfg_.bike).brand == brand_)
+            pickBike(*lines[(size_t)s - 2].back());
     }
     bikeCard(ui_.W - 560, ui_.H - 370, 480);
     const BikeSpec& b = bikeSpec(cfg_.bike);
@@ -755,7 +832,10 @@ void App::garage() {
     ui_.text(x + 24, y + h + 20, 20, fmt("Drehmoment max. %.0f Nm", mt), pal::blue);
     ui_.text(x + w - 24, y + h + 20, 20, fmt("%.0f U/min", b.redline), pal::dim, 2);
     ui_.text(x + 24, y + 16, 20, "Leistung und Drehmoment", pal::dim);
-    footer(b.brand + " " + b.model + "  " + fmt("%.0f ccm", b.displacement));
+    footer(b.brand + " " + b.model + "  " + std::to_string(b.year) + "  " + fmt("%.0f ccm", b.displacement) +
+           (b.estimated.empty()                             ? ""
+            : b.estimated.find("kg") != std::string::npos ? "   Leistung und Gewicht geschätzt"
+                                                          : "   Leistung geschätzt"));
 }
 
 void App::setupScreen() {

@@ -4,6 +4,7 @@
 #include <cmath>
 #include <string>
 #include <cstdio>
+#include <map>
 #include <cstring>
 #include <functional>
 #include "core/jobs.h"
@@ -51,9 +52,12 @@ static void trace(const char* tag, float t, const Bike& b) {
 
 int main(int argc, char** argv) {
     const char* only = nullptr;
+    int part = 0, parts = 1; // -p 1/4 rides every fourth machine, to split the work over processes
     for (int i = 1; i < argc; i++) {
         if (!strcmp(argv[i], "-v"))
             verbose = true;
+        else if (!strcmp(argv[i], "-p") && i + 1 < argc)
+            sscanf(argv[++i], "%d/%d", &part, &parts);
         else
             only = argv[i];
     }
@@ -84,6 +88,23 @@ int main(int argc, char** argv) {
         auto ex = loadBikes(TL_SOURCE_DATA, {std::string(TL_SOURCE_DATA) + "/../mods"});
         CHECK(ex.size() == bikes.size(), "the example pack ships disabled");
     }
+    { // catalogue: complete, unique, and every machine matches its data sheet
+        auto cat = loadCatalog(TL_SOURCE_DATA, bikes);
+        CHECK(cat.size() > 200, "catalogue has %d entries", (int)cat.size());
+        std::map<std::string, int> ids;
+        size_t handMade = bikes.size();
+        for (size_t i = 0; i < cat.size(); i++) {
+            auto& b = cat[i];
+            CHECK(ids[b.id]++ == 0, "%s twice", b.id.c_str());
+            CHECK(b.peakPower() * 1.36f > 25 && b.peakPower() * 1.36f < 80, "%s %.0f PS", b.id.c_str(), b.peakPower() * 1.36f);
+            CHECK(b.topGearSpeed() > 33 && b.topGearSpeed() < 50, "%s top gear %.0f km/h", b.id.c_str(), b.topGearSpeed() * 3.6f);
+            CHECK(b.redline > 8000 && b.redline < 14500, "%s redline %.0f", b.id.c_str(), b.redline);
+            bool first = i == 0 || cat[i - 1].family != b.family, last = i + 1 == cat.size() || cat[i + 1].family != b.family;
+            if (first || last)
+                bikes.push_back(b);
+        }
+        printf("catalogue: %d machines, %d of them ridden here\n", (int)cat.size(), (int)(bikes.size() - handMade));
+    }
     CHECK(bikes.size() >= 14, "%zu bikes", bikes.size());
     bool cats[(int)Category::Count] = {};
     for (auto& b : bikes)
@@ -96,6 +117,8 @@ int main(int argc, char** argv) {
     parallelFor((int)bikes.size(), 1, [&](int i0, int i1) {
         for (int bi = i0; bi < i1; bi++) {
             const BikeSpec& sp = bikes[bi]; // every bike is independent: one job each
+            if (bi % std::max(1, parts) != part)
+                continue;
             if (only && sp.id != only)
                 continue;
             bool offroad = sp.tyre == Tyre::Knobby || sp.tyre == Tyre::Trial;
@@ -252,7 +275,7 @@ int main(int argc, char** argv) {
                     if (!b.s.wheel[0].grounded && b.pitch() > 12 * DEG)
                         wh += PHYS_DT;
                 });
-            bool strong = sp.peakPower() > 25 || sp.category == Category::Trial;
+            bool strong = sp.peakPower() > 27 || /* weaker ones need the clutch or the wheelie button, see trick_tests */ sp.category == Category::Trial;
             if (strong)
                 CHECK(wh > 1.5f, "%s wheelie %.2fs", sp.id.c_str(), wh);
             b.assists.autoShift = true;

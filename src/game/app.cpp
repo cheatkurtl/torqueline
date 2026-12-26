@@ -74,6 +74,11 @@ bool App::boot() {
     }
     std::stable_sort(bikes_.begin(), bikes_.end(),
                      [](const BikeSpec& a, const BikeSpec& b) { return (int)a.category < (int)b.category; });
+    handMade_ = bikes_.size();
+    for (auto& b : loadCatalog(dataDir(), bikes_))
+        bikes_.push_back(b);
+    for (auto& b : bikes_)
+        applyPaint(b);
     if (!loadScreen())
         return false;
     au_.init();
@@ -96,11 +101,11 @@ bool App::loadScreen() {
         w_.generate(7, &prog);
         done = true;
     });
-    std::vector<BikeModel> models(bikes_.size());
-    std::vector<Bike> geos(bikes_.size());
+    std::vector<BikeModel> models(handMade_);
+    std::vector<Bike> geos(handMade_);
     std::atomic<int> mb{0};
     std::thread tm([&] {
-        for (size_t i = 0; i < bikes_.size(); i++) {
+        for (size_t i = 0; i < handMade_; i++) {
             geos[i].init(bikes_[i]);
             models[i] = buildBike(geos[i]);
             mb++;
@@ -144,9 +149,9 @@ bool App::loadScreen() {
             gpu_[bikes_[up].id] = std::move(b);
             up++;
         }
-        if (stage == 1 && up == bikes_.size())
+        if (stage == 1 && up == handMade_)
             break;
-        float want = stage == 0 ? .02f + .75f * sat(prog / 100.f) : .78f + .22f * up / (float)bikes_.size();
+        float want = stage == 0 ? .02f + .75f * sat(prog / 100.f) : .78f + .22f * up / (float)handMade_;
         shown = std::max(shown, damp(shown, want, 8, .016f));
         Frame f;
         f.world = false;
@@ -204,6 +209,65 @@ const BikeSpec& App::bikeSpec(const std::string& id) const {
         if (b.id == id)
             return b;
     return bikes_[0];
+}
+
+App::BikeGpu& App::bikeGpu(const BikeSpec& s) {
+    auto it = gpu_.find(s.id);
+    if (it != gpu_.end())
+        return *it->second;
+    auto b = std::make_unique<BikeGpu>();
+    b->geo = std::make_unique<Bike>();
+    b->geo->init(s);
+    b->m = buildBike(*b->geo);
+    MeshData* p[6] = {&b->m.chassis, &b->m.steer, &b->m.lower, &b->m.wheel[0], &b->m.wheel[1], &b->m.swing};
+    for (int i = 0; i < 6; i++) {
+        b->g[i] = R_.upload(*p[i]);
+        *p[i] = MeshData{};
+    }
+    // Browsing the catalogue must not fill the graphics memory: keep the last dozen, drop older ones nobody is riding.
+    recent_.push_back(s.id);
+    for (size_t i = 0; recent_.size() > 12 && i + 4 < recent_.size();) {
+        auto old = gpu_.find(recent_[i]);
+        bool used = false;
+        for (auto& v : vis_)
+            used |= old != gpu_.end() && v.geo == old->second->geo.get();
+        if (used) {
+            i++;
+            continue;
+        }
+        if (old != gpu_.end()) {
+            for (auto& g : old->second->g)
+                R_.destroy(g);
+            gpu_.erase(old);
+        }
+        recent_.erase(recent_.begin() + (std::ptrdiff_t)i);
+    }
+    return *(gpu_[s.id] = std::move(b));
+}
+
+const Paint kPaint[PAINTS] = {{"Werk", {{}, {}, {}}},
+                              {"Graphit und Limette", {{.045f, .05f, .06f}, {.02f, .02f, .022f}, {.45f, .85f, .08f}}},
+                              {"Petrol und Sand", {{.01f, .20f, .22f}, {.05f, .06f, .07f}, {.80f, .66f, .42f}}},
+                              {"Signalrot", {{.72f, .03f, .025f}, {.04f, .04f, .045f}, {.85f, .85f, .84f}}},
+                              {"Orange", {{.90f, .22f, .01f}, {.035f, .035f, .04f}, {.85f, .85f, .84f}}},
+                              {"Nachtblau", {{.015f, .05f, .24f}, {.75f, .75f, .74f}, {.90f, .62f, .05f}}},
+                              {"Eisweiß", {{.80f, .82f, .84f}, {.05f, .06f, .08f}, {.03f, .35f, .62f}}},
+                              {"Waldgrün", {{.02f, .16f, .05f}, {.05f, .05f, .05f}, {.85f, .80f, .62f}}},
+                              {"Violett", {{.17f, .03f, .30f}, {.04f, .04f, .05f}, {.10f, .80f, .70f}}}};
+
+void App::applyPaint(BikeSpec& b) {
+    auto it = cfg_.paint.find(b.id);
+    int k = it == cfg_.paint.end() ? 0 : std::clamp(it->second, 0, PAINTS - 1);
+    if (k == 0 && b.family.empty())
+        return; // hand-made machines bring their own colours
+    if (k == 0) { // own scheme per capacity class, so the classes can be told apart from afar
+        static const int own[] = {6, 2, 1, 5, 3, 7};
+        const float c = b.displacement;
+        k = own[c < 140 ? 0 : c < 210 ? 1 : c < 270 ? 2 : c < 360 ? 3 : c < 460 ? 4 : 5];
+    }
+    b.color = kPaint[k].c[0];
+    b.color2 = kPaint[k].c[1];
+    b.color3 = kPaint[k].c[2];
 }
 
 void App::showBike() {
@@ -647,7 +711,7 @@ void App::visPost(BikeVis& v, float dt) {
     if (dt > 1e-5f)
         v.gLong = damp(v.gLong, clampf((sp - v.lastV) / dt / GRAV, -1.5f, 1.5f), 8, dt);
     v.lastV = sp;
-    const BikeGpu& g = *gpu_.at(v.geo->spec.id);
+    const BikeGpu& g = bikeGpu(v.geo->spec);
     if (v.s.crash != Crash::None && !v.ghost) {
         if (!v.anim.ragdoll())
             v.anim.startRagdoll(v.s);
@@ -676,7 +740,7 @@ void App::visFromSession(float dt) {
     for (size_t i = 0; i < n; i++) {
         Agent& a = ses_.agents[i];
         BikeVis& v = vis_[i];
-        const Bike* geo = gpu_.at(a.bike.spec.id)->geo.get();
+        const Bike* geo = bikeGpu(a.bike.spec).geo.get();
         if (v.geo != geo) {
             v = BikeVis{};
         }
@@ -710,8 +774,7 @@ void App::visFromSession(float dt) {
         bool st, tk;
         BikeState s;
         if (ghost_.sample(0, (float)ses_.lapTime(), s, st, tk)) {
-            auto it = gpu_.find(ghost_.riders[0].bike);
-            const BikeGpu& g = it == gpu_.end() ? *gpu_.begin()->second : *it->second;
+            const BikeGpu& g = bikeGpu(ghost_.riders[0].bike);
             v.geo = g.geo.get();
             v.s = s;
             v.standing = st;
@@ -741,8 +804,7 @@ void App::visFromReplay(float dt) {
         BikeState s;
         if (!rp_.sample((int)i, rt_, s, st, tk))
             continue;
-        auto it = gpu_.find(rp_.riders[i].bike);
-        const BikeGpu& g = it == gpu_.end() ? *gpu_.begin()->second : *it->second;
+        const BikeGpu& g = bikeGpu(rp_.riders[i].bike);
         v.geo = g.geo.get();
         for (int k = 0; k < 3; k++)
             v.col[k] = {rp_.riders[i].color[k * 3], rp_.riders[i].color[k * 3 + 1], rp_.riders[i].color[k * 3 + 2]};
@@ -815,7 +877,7 @@ void App::build(Frame& f, float dt) {
     for (auto& v : vis_) {
         if (!v.geo)
             continue;
-        const BikeGpu& g = *gpu_.at(v.geo->spec.id);
+        const BikeGpu& g = bikeGpu(v.geo->spec);
         if (length2(v.s.pos - f.cam.pos) > 900 * 900)
             continue;
         BikePose p = bikePose(*v.geo, g.m, v.s);
@@ -1310,7 +1372,8 @@ void App::smoke() { // visits every screen and rides every event for a moment; u
         run(2);
     }
     cl_.ai = false;
-    for (auto& b : bikes_) {
+    for (size_t i = 0; i < bikes_.size(); i += i < handMade_ ? 1 : 7) {
+        const BikeSpec& b = bikes_[i];
         cfg_.bike = b.id;
         showBike();
         scr_ = Scr::Garage;

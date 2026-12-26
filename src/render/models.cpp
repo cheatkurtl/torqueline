@@ -167,6 +167,16 @@ BikeModel buildBike(const Bike& bk) {
                sb = C == Category::Superbike, nk = C == Category::Naked, ad = C == Category::Adventure, tr = C == Category::Trial,
                st = C == Category::Stunt;
     const bool dirt = mx || en || sm;
+    // Catalogue machines wear one of six own body designs that follow the fashion of their time: round and full first, sharp and slim later.
+    struct Era {
+        float shroud, drop, slim, tail, lamp, sharp, can;
+    };
+
+    static const Era kEra[] = {{.92f, 1.12f, 1.14f, -.012f, 1.16f, 2.1f, 1.12f}, {.96f, 1.06f, 1.08f, -.006f, 1.10f, 2.3f, 1.08f},
+                               {1.f, 1.f, 1.f, .004f, 1.f, 2.8f, 1.f},           {1.04f, .95f, .96f, .012f, .94f, 3.1f, .96f},
+                               {1.09f, .90f, .90f, .020f, .88f, 3.5f, .92f},     {1.14f, .84f, .86f, .030f, .80f, 4.2f, .86f}};
+    const int yr = s.year, era = s.family.empty() ? 2 : yr < 2004 ? 0 : yr < 2008 ? 1 : yr < 2012 ? 2 : yr < 2017 ? 3 : yr < 2024 ? 4 : 5;
+    const Era& E = kEra[era];
     o.dirtRider = dirt || ad || tr;
     const float H = s.cgHeight, wb = s.wheelbase, b = wb * s.frontWeight, Rf = s.wheel[0].radius, ws = s.wheel[1].width;
     auto Y = [&](float y) {
@@ -358,9 +368,15 @@ BikeModel buildBike(const Bike& bk) {
         Vec3 pc{0, .055f, perp + .075f};
         if (en) {
             f.loft(
-                {{perp + .03f, .035f, .115f, .14f, 3}, {perp + .10f, .03f, .100f, .115f, 3}, {perp + .125f, .03f, .06f, .07f, 3}},
+                {{perp + .03f, .035f, .115f * E.lamp, .14f * E.lamp, E.sharp},
+                 {perp + .10f, .03f, .100f * E.lamp, .115f * E.lamp, E.sharp},
+                 {perp + .125f, .03f, .06f, .07f * E.lamp, E.sharp}},
                 paint(1), 18);
-            f.sphere({0, .03f, perp + .105f}, {.062f, .055f, .028f}, LAMP, 16, 8);
+            if (era < 3)
+                f.sphere({0, .03f, perp + .105f}, {.062f * E.lamp, .055f * E.lamp, .028f}, LAMP, 16, 8);
+            else // slim light bar instead of a round reflector
+                for (int k = -1; k <= 1; k++)
+                    f.box({k * .030f, .035f - std::abs(k) * .006f, perp + .127f}, {.0125f, .020f, .006f}, LAMP, .004f);
             o.headlight = head + Vec3{0, .03f, perp + .14f};
         } else {
             f.box(pr, pc, {.108f, .112f, .007f}, paint(3, .4f), .006f);
@@ -431,9 +447,10 @@ BikeModel buildBike(const Bike& bk) {
             can = BLACK;
         Mat3 bb = basisZ(e - a, {0, 1, 0});
         (void)bb;
-        c.cyl(a, lerp(a, e, .16f), .024f, .048f, can, 18, false);
-        c.cyl(lerp(a, e, .16f), lerp(a, e, .92f), .048f, .046f, can, 20, false);
-        c.cyl(lerp(a, e, .92f), e, .046f, .026f, BLACK, 18);
+        const float cr = E.can;
+        c.cyl(a, lerp(a, e, .16f), .024f, .048f * cr, can, 18, false);
+        c.cyl(lerp(a, e, .16f), lerp(a, e, .92f), .048f * cr, .046f * cr, can, 20, false);
+        c.cyl(lerp(a, e, .92f), e, .046f * cr, .026f, BLACK, 18);
         o.exhaust = e;
     } else {
         Vec3 a = P(-.05f, .15f, .42f), m2 = P(-.13f, .23f, .22f),
@@ -537,10 +554,10 @@ BikeModel buildBike(const Bike& bk) {
             std::vector<Sec> sh;
             c.loft(
                 {{Z(.40f), Y(seat - .13f), .010f, .050f, 3, k * .088f},
-                 {Z(.54f), Y(seat - .115f), .012f, .085f, 2.6f, k * .112f},
-                 {Z(.70f), Y(seat - .125f), .013f, .120f, 2.4f, k * .150f},
-                 {Z(.80f), Y(seat - .165f), .010f, .088f, 2.4f, k * .172f},
-                 {Z(.855f), Y(seat - .215f), .005f, .030f, 2.4f, k * .168f}},
+                 {Z(.54f), Y(seat - .115f), .012f, .085f * E.drop, E.sharp, k * .112f * E.slim},
+                 {Z(.40f + .30f * E.shroud), Y(seat - .125f), .013f, .120f * E.drop, E.sharp, k * .150f * E.slim},
+                 {Z(.40f + .40f * E.shroud), Y(seat - .165f * E.drop), .010f, .088f * E.drop, E.sharp, k * .172f * E.slim},
+                 {Z(.40f + .455f * E.shroud), Y(seat - .215f * E.drop), .005f, .030f, E.sharp, k * .168f * E.slim}},
                 p1, 16, true, [&](float t, float a) { return std::sin(a) < -.25f ? p3
                                                              : t < .35f          ? p2
                                                                                  : p1; }, 5);
@@ -557,8 +574,8 @@ BikeModel buildBike(const Bike& bk) {
             if (mx || sm)
                 c.digits(s.number, nb, P(k * .1215f, seat - .155f, .15f), .11f, INK);
         }
-        c.loft({{Z(-.23f), Y(seat + .052f), .030f, .006f, 3},
-                {Z(-.10f), Y(seat + .026f), .062f, .013f, 3},
+        c.loft({{Z(-.23f), Y(seat + .052f + E.tail), .030f, .006f, 3},
+                {Z(-.10f), Y(seat + .026f + E.tail * .6f), .062f * E.slim, .013f, 3},
                 {Z(.06f), Y(seat - .020f), .075f, .018f, 3},
                 {Z(.20f), Y(seat - .055f), .070f, .018f, 3}},
                p1, 16, true, nullptr, 4);

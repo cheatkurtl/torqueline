@@ -47,6 +47,14 @@ struct Item {
     bool on = true;
 };
 
+struct Paint {
+    const char* name;
+    Vec3 c[3];
+};
+
+constexpr int PAINTS = 9;
+extern const Paint kPaint[PAINTS];
+
 class App {
   public:
     int run(const CmdLine& c);
@@ -75,6 +83,9 @@ class App {
     void back();
     // game flow
     const BikeSpec& bikeSpec(const std::string& id) const;
+    BikeGpu& bikeGpu(const BikeSpec& b); // builds the 3D model on first use
+    BikeGpu& bikeGpu(const std::string& id) { return bikeGpu(bikeSpec(id)); }
+    void applyPaint(BikeSpec& b);
     void toMenu();
     void freeRide(Vec3 p, float heading);
     void startEvent(int ev);
@@ -131,7 +142,10 @@ class App {
     Ui ui_;
     Input in_;
     Frame f_;
-    std::vector<BikeSpec> bikes_;
+    std::vector<BikeSpec> bikes_; // hand-made machines first, then the catalogue
+    size_t handMade_ = 0;
+    std::string brand_;           // garage filter
+    std::vector<std::string> recent_;
     std::unordered_map<std::string, std::unique_ptr<BikeGpu>> gpu_;
     GpuMesh rider_[2][RP_COUNT], pole_;
     std::vector<BikeVis> vis_;

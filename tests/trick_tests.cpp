@@ -29,6 +29,10 @@ int main(int argc, char** argv) {
     World w;
     w.generate(7);
     auto bikes = loadBikes(TL_SOURCE_DATA);
+    const std::vector<BikeSpec> base = bikes;
+    for (auto& c : loadCatalog(TL_SOURCE_DATA, base)) // weakest, middle and strongest of the catalogue
+        if (c.id == "ktm_125_exc_2000" || c.id == "ktm_250_exc_racing_2002" || c.id == "ktm_500_exc_f_2026")
+            bikes.push_back(c);
     auto start = [&](Session& s, const BikeSpec& b, float help) {
         Assists as;
         as.trick = help;

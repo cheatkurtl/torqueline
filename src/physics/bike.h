@@ -53,7 +53,8 @@ struct WheelSpec {
 };
 
 struct BikeSpec {
-    std::string id, brand, model;
+    std::string id, brand, model, family; // family: model line in the catalogue, empty for hand-made bikes
+    std::string estimated;                 // catalogue fields that are estimates
     Category category = Category::Naked;
     int year = 2025;
     float mass = 190, riderMass = 78, wheelbase = 1.42f, cgHeight = .66f, frontWeight = .49f, seatHeight = .82f;
@@ -82,6 +83,7 @@ struct BikeSpec {
     void fromIni(const Ini& i);
 };
 
+std::vector<BikeSpec> loadCatalog(const std::string& dataDir, const std::vector<BikeSpec>& base); // data/catalog/*.csv
 std::vector<BikeSpec> loadBikes(const std::string& dataDir,
                                 const std::vector<std::string>& modDirs = {}); // data/bikes + mods/*/bikes + mods/*/pack.ini overrides
 
@@ -188,6 +190,8 @@ class Bike {
     float autoShiftHold_ = 0;
     int pendingGear_ = 0;
     float flip_ = 0, flipAng_ = 0, flipTo_ = 0;
+    float landed_ = 0; // time left in which a bounce after a flip is levelled out
+    bool flipUsed_ = false; // the button must be let go before the next jump may start a flip
     bool settle_ = false; // a flip just ended: catch the rest of the spin before landing
     Tyre tyre_ = Tyre::Sport;
 };

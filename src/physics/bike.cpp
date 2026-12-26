@@ -187,6 +187,102 @@ std::vector<BikeSpec> loadBikes(const std::string& data, const std::vector<std::
     return v;
 }
 
+// A catalogue line holds what a data sheet says. Everything else comes from the hand-tuned enduro with the same stroke count, scaled.
+static bool fromCatalog(const std::string& line, const std::vector<BikeSpec>& base, BikeSpec& b) {
+    std::vector<std::string> f(1);
+    for (char c : line)
+        if (c == ',')
+            f.emplace_back();
+        else if (c != '\r')
+            f.back() += c;
+    if (f.size() < 13)
+        return false;
+    auto num = [&](int i) {
+        return (float)atof(f[(size_t)i].c_str());
+    };
+    const int year = (int)num(3), strokes = (int)num(5), ng = (int)num(10);
+    const float cc = num(4), ps = num(6), kg = num(7), seat = num(8) / 1000, wb = num(9) / 1000;
+    if (!(year > 1900 && year < 2100 && cc > 40 && cc < 3000 && ps > 1 && ps < 400 && kg > 40 && kg < 500 && seat > .5f &&
+          seat < 1.2f && wb > .9f && wb < 2 && ng >= 1 && ng <= 7))
+        return false;
+    const BikeSpec* t = nullptr;
+    for (auto& k : base)
+        if (k.strokes == strokes && f[11] == categoryName(k.category) && (!t || std::fabs(k.displacement - cc) < std::fabs(t->displacement - cc)))
+            t = &k;
+    if (!t)
+        return false;
+    b = *t;
+    b.brand = f[0];
+    b.model = f[1];
+    b.family = f[2];
+    b.year = year;
+    b.estimated = f[12];
+    b.id.clear();
+    for (char c : f[0] + "_" + f[1] + "_" + f[3])
+        b.id += isalnum((unsigned char)c) ? (char)tolower((unsigned char)c) : '_';
+    b.displacement = cc;
+    // engine: small ones rev higher, then the torque curve is scaled to the stated power
+    const float rev = std::pow(t->displacement / cc, strokes == 2 ? .28f : .36f) * (strokes == 4 && year < 2008 ? .93f : 1.f);
+    for (auto& r : b.curveRpm)
+        r *= rev;
+    b.redline *= rev;
+    b.idle *= std::sqrt(rev);
+    b.crankInertia *= std::pow(cc / t->displacement, .8f);
+    const float k = ps / 1.35962f / b.peakPower();
+    for (auto& n : b.curveNm)
+        n *= k;
+    // gearbox: same spread over the stated number of gears, final drive for a sensible top speed
+    std::vector<float> g;
+    const float a = t->gears.front(), z = t->gears.back();
+    for (int i = 0; i < ng; i++) {
+        const float u = ng > 1 ? i / (ng - 1.f) : 0;
+        g.push_back(1 / lerpf(1 / a, 1 / z, std::pow(u, .92f)));
+    }
+    b.gears = g;
+    const float top = (92 + 8.2f * std::sqrt(ps)) / 3.6f;
+    b.finalDrive *= b.topGearSpeed() / top;
+    // chassis
+    const float m = (kg + 7 + b.riderMass) / (t->mass + b.riderMass); // data sheets state the dry weight; fuel and fluids add about 7 kg
+    b.mass = kg + 7;
+    b.inertia = t->inertia * m;
+    b.seatHeight = seat;
+    b.wheelbase = wb;
+    b.cgHeight = t->cgHeight + (seat - t->seatHeight) * .5f;
+    for (auto& q : b.susp) {
+        q.k *= m;
+        q.preload *= m;
+        q.comp *= m;
+        q.reb *= m;
+    }
+    b.exhaustLen = t->exhaustLen * std::pow(cc / t->displacement, .15f);
+    b.number = std::to_string(year % 100);
+    return true;
+}
+
+std::vector<BikeSpec> loadCatalog(const std::string& data, const std::vector<BikeSpec>& base) {
+    std::vector<BikeSpec> v;
+    for (auto& f : listDir(data + "/catalog", false, ".csv")) {
+        std::string s, line;
+        readFile(data + "/catalog/" + f, s);
+        s += '\n';
+        for (char c : s) {
+            if (c != '\n') {
+                line += c;
+                continue;
+            }
+            BikeSpec b;
+            if (!line.empty() && line[0] != '#') {
+                if (fromCatalog(line, base, b))
+                    v.push_back(b);
+                else
+                    logf("catalogue %s: line rejected: %s", f.c_str(), line.c_str());
+            }
+            line.clear();
+        }
+    }
+    return v;
+}
+
 void Setup::clampAll() {
     for (int w = 0; w < 2; w++) {
         spring[w] = clampf(spring[w], .7f, 1.4f);
@@ -264,6 +360,8 @@ void Bike::init(const BikeSpec& sp, const Setup& su) {
 void Bike::reset(Vec3 p, float hd, float v) {
     s = BikeState{};
     flip_ = flipAng_ = 0;
+    flipUsed_ = false;
+    landed_ = 0;
     settle_ = false;
     betaF_ = 0;
     slopeF_ = 0;
@@ -334,6 +432,7 @@ bool Bike::startFlip(float dir, float theta, float tl) {
     if (assists.trick > .3f && (tl < .2f || 2 * PI / std::max(.05f, tl - .12f) > 9.2f))
         return false; // not enough air for a full turn: the rider does not even try
     flip_ = sgn(dir);
+    flipUsed_ = true;
     flipAng_ = 0;
     flipTo_ = 2 * PI - theta * flip_;
     return true;
@@ -341,6 +440,9 @@ bool Bike::startFlip(float dir, float theta, float tl) {
 
 void Bike::step(const Controls& in, const IGround& world, float dt) {
     const bool crashed = s.crash != Crash::None;
+    if (in.flip == 0)
+        flipUsed_ = false;
+    landed_ = flip_ != 0 ? 1.5f : std::max(0.f, landed_ - dt);
     if (crashed)
         s.crashTime += dt;
     const Mat3 R = toMat3(s.q);
@@ -752,7 +854,7 @@ void Bike::step(const Controls& in, const IGround& world, float dt) {
         s.footDown = false;
         if (fg || rg) {
             flip_ = 0;
-            settle_ = false;
+            settle_ = landed_ > 0; // hard flip landings bounce: keep the bike level through the hop as well
         }
         if (fg || rg) {
             float lo = 1 - smooth(2.f, 12.f, std::fabs(vLong));
@@ -781,7 +883,7 @@ void Bike::step(const Controls& in, const IGround& world, float dt) {
                 float yr = -GRAV * std::tan(clampf(phi, -.8f, .8f)) / std::max(v, 4.f);
                 T.y += clampf((yr - dot(s.omega, {0, 1, 0})) * 90, -70, 70);
             }
-        } else if (flip_ != 0 || (in.flip != 0 && startFlip(in.flip, theta, timeToLand(world)))) {
+        } else if (flip_ != 0 || (in.flip != 0 && !flipUsed_ && startFlip(in.flip, theta, timeToLand(world)))) {
             // flip: a controlled spin that finishes level and in time for the landing
             const float tl = timeToLand(world);
             flipAng_ += pr * flip_ * dt;

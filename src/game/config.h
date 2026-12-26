@@ -49,7 +49,7 @@ struct Config {
     std::string bike = "mx450f";
     std::map<std::string, Setup> setups;
     std::map<std::string, float> best;
-    std::map<std::string, int> medal;
+    std::map<std::string, int> medal, paint; // paint: bike id -> colour scheme
     bool firstRun = true;
     Config();
     void load();

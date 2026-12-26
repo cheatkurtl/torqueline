@@ -220,6 +220,8 @@ void Config::load() {
             best[s] = (float)atof(e.second.c_str());
         else if (!(s = pre("medal.")).empty())
             medal[s] = std::clamp(atoi(e.second.c_str()), 0, 3);
+        else if (!(s = pre("paint.")).empty())
+            paint[s] = std::clamp(atoi(e.second.c_str()), 0, 63);
         else if (!(s = pre("setup_")).empty()) {
             size_t d = s.find('.');
             if (d != std::string::npos) {
@@ -288,6 +290,8 @@ void Config::save() const {
         i.set("best." + e.first, e.second);
     for (auto& e : medal)
         i.set("medal." + e.first, e.second);
+    for (auto& e : paint)
+        i.set("paint." + e.first, e.second);
     for (auto& e : setups)
         e.second.save(i, "setup_" + e.first);
     if (!i.save(userDir() + "/config.ini"))

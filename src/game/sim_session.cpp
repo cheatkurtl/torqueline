@@ -124,7 +124,7 @@ bool Session::startEvent(int ev, const BikeSpec& b, const Setup& su, const Assis
     Rng r(seed * 31 + 7);
     std::vector<const BikeSpec*> pool;
     for (auto& k : *bikes_)
-        if (k.category == e.cat)
+        if (k.category == e.cat && k.family.empty()) // rivals ride the hand-made machines
             pool.push_back(&k);
     if (pool.empty())
         pool.push_back(&b);
